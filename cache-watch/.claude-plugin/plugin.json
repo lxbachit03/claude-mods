@@ -1,0 +1,6 @@
+{
+  "name": "cache-watch",
+  "version": "0.1.0",
+  "description": "Shows the prompt cache state above the prompt: active or expired, time left, and the estimated cost if it expires; warns 5 minutes before expiry.",
+  "types": "./types/index.d.ts"
+}

@@ -1,0 +1,11 @@
+{
+  "name": "claude-mods",
+  "owner": { "name": "lxbachit03" },
+  "plugins": [
+    {
+      "name": "cache-watch",
+      "source": "./cache-watch",
+      "description": "Shows the prompt cache state above the prompt: active or expired, time left, and the estimated cost if it expires; warns 5 minutes before expiry."
+    }
+  ]
+}
