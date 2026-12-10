@@ -14,6 +14,20 @@ Five minutes before expiry it shows a toast and a native notification, so you ca
 
 Costs are client-side estimates from first-party API list prices (2026-11); billing is the final authority.
 
+## read-router, subagent-router, effort-optimizer
+
+Harness builds 0.2.0 of the three usage mods from `usage-mods` 0.1.0 by Nhật Anh AI
+(https://nhatanh.ai/claude-usage/). Logs go to `~/.claude/usage-mods-harness/`.
+
+| Mod | What it does | Turn off |
+| --- | --- | --- |
+| `read-router` | Haiku summarises a big MCP connector result and keeps the raw text on disk; guides and artifacts pass whole. File notes stay off until `/read-router files on` and never touch files under the project folder. MIT, based on Nhật Anh AI's code (see `read-router/LICENSE`). | `/read-router off everywhere` |
+| `subagent-router` | Haiku picks the model of a built-in subagent nobody chose a model for; a model the caller set is never changed. Modified MIT code (see `subagent-router/LICENSE`). | `/subagent-router off` |
+| `effort-optimizer` | New code. Haiku may lower effort to low or medium for one simple typed turn; never raises it, never runs `/effort`, never writes settings; idle in workers, `-p` runs and subagents. | `/effort-optimizer off` |
+
+Install each with `claude plugin install <mod> --marketplace lxbachit03/claude-mods`, or
+`claude plugin install <mod>@claude-mods --scope user` when the marketplace is already added.
+
 ## Install
 
 At the prompt of a terminal session:

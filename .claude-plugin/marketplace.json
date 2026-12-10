@@ -1,11 +1,28 @@
 {
   "name": "claude-mods",
-  "owner": { "name": "lxbachit03" },
+  "owner": {
+    "name": "lxbachit03"
+  },
   "plugins": [
     {
       "name": "cache-watch",
       "source": "./cache-watch",
       "description": "Shows the prompt cache state above the prompt: active or expired, time left, and the estimated cost if it expires; warns 5 minutes before expiry."
+    },
+    {
+      "name": "read-router",
+      "source": "./read-router",
+      "description": "Big connector results summarised by Haiku, raw kept on disk; project files always word for word"
+    },
+    {
+      "name": "subagent-router",
+      "source": "./subagent-router",
+      "description": "Picks a model only for sub-agents nobody chose one for; never overrides a chosen model"
+    },
+    {
+      "name": "effort-optimizer",
+      "source": "./effort-optimizer",
+      "description": "Haiku may lower effort for one simple typed turn; never raises or saves it"
     }
   ]
 }

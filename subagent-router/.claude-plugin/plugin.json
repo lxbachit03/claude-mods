@@ -1,0 +1,66 @@
+{
+  "name": "subagent-router",
+  "version": "0.2.0",
+  "description": "Harness build: Haiku (or Sonnet) reads the task of a sub-agent nobody chose a model for: simple jobs run on Haiku, everyday ones on Sonnet, hard ones stay on the main model. A model the caller set is never overridden. Includes modified MIT-licensed code (see LICENSE)",
+  "author": {
+    "name": "Nhật Anh AI"
+  },
+  "license": "MIT",
+  "types": "./types/index.d.ts",
+  "userConfig": {
+    "judgeModel": {
+      "type": "string",
+      "title": "Judge model",
+      "description": "Which model reads each sub-agent task: haiku (default, about 20 times cheaper) or sonnet (reads borderline jobs better)",
+      "default": "haiku"
+    },
+    "fastModel": {
+      "type": "string",
+      "title": "Model for simple jobs",
+      "description": "Model alias or id for mechanical jobs: find, read, summarise, look up",
+      "default": "claude-haiku-5-5"
+    },
+    "balancedModel": {
+      "type": "string",
+      "title": "Model for everyday jobs",
+      "description": "Model alias or id for ordinary research, writing and code",
+      "default": "claude-sonnet-5-5"
+    },
+    "deepModel": {
+      "type": "string",
+      "title": "Model for hard jobs",
+      "description": "Leave empty to keep hard jobs on the main chat's own model",
+      "default": ""
+    },
+    "minUpgradeConfidence": {
+      "type": "number",
+      "title": "Confidence to spend more",
+      "description": "How sure the judge must be to move a job to a bigger model",
+      "default": 0.3
+    },
+    "minDowngradeConfidence": {
+      "type": "number",
+      "title": "Confidence to spend less",
+      "description": "How sure the judge must be to move a job to a cheaper model. A missing confidence never lowers anything",
+      "default": 0.6
+    },
+    "routeSubagentModel": {
+      "type": "boolean",
+      "title": "Route sub-agent models",
+      "description": "Pick each sub-agent's model when it starts",
+      "default": true
+    },
+    "timeoutMs": {
+      "type": "number",
+      "title": "Judge time limit (ms)",
+      "description": "How long to wait for the judge before letting the sub-agent start unchanged",
+      "default": 8000
+    },
+    "logDecisions": {
+      "type": "boolean",
+      "title": "Show decisions in the chat",
+      "description": "Also print each pick as a dim line in the transcript (the log file and the ledger are always written)",
+      "default": false
+    }
+  }
+}

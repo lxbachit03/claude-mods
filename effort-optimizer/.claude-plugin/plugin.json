@@ -1,0 +1,9 @@
+{
+  "name": "effort-optimizer",
+  "version": "0.2.0",
+  "description": "Harness build (new code): Haiku may lower the effort of one simple typed turn to low or medium. Never raises effort, never runs /effort, never writes settings, never holds a prompt. Idle in workers, -p runs and subagents",
+  "author": {
+    "name": "lxbachit03"
+  },
+  "license": "MIT"
+}
