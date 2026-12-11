@@ -1,7 +1,7 @@
 {
   "name": "effort-optimizer",
-  "version": "0.2.0",
-  "description": "Harness build (new code): Haiku may lower the effort of one simple typed turn to low or medium. Never raises effort, never runs /effort, never writes settings, never holds a prompt. Idle in workers, -p runs and subagents",
+  "version": "0.3.0",
+  "description": "Harness build (new code): Haiku picks the effort (low to max, lower or higher than the session) for each typed prompt, for that turn only; the session level comes back after. Shows the pick. Never runs /effort, never writes settings, never holds a prompt. Idle in workers, -p runs and subagents",
   "author": {
     "name": "lxbachit03"
   },

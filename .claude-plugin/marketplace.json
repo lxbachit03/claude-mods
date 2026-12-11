@@ -22,7 +22,7 @@
     {
       "name": "effort-optimizer",
       "source": "./effort-optimizer",
-      "description": "Haiku may lower effort for one simple typed turn; never raises or saves it"
+      "description": "Haiku picks the effort (low to max) for each typed turn; the session level comes back after; never saved"
     }
   ]
 }
