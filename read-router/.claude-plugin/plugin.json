@@ -1,7 +1,7 @@
 {
   "name": "read-router",
-  "version": "0.2.0",
-  "description": "Harness build: big connector results are summarised by Haiku (Sonnet as an option), raw saved to disk; big files outside the project only after /read-router files on. Project files, guides and artifacts pass word for word. Based on usage-mods 0.1.0 by Nhật Anh AI (MIT)",
+  "version": "0.3.0",
+  "description": "Harness build: big connector results are summarised by Haiku (Sonnet as an option), raw saved to disk; big files outside the project only after /read-router files on (from 10,000 tokens, set with /read-router min). Project files, guides and artifacts pass word for word. Based on usage-mods 0.1.0 by Nhật Anh AI (MIT)",
   "author": {
     "name": "Nhật Anh AI"
   },
@@ -20,8 +20,8 @@
     "minTokens": {
       "type": "number",
       "title": "File size that goes to the helper (tokens)",
-      "description": "A file read over about this many tokens gets notes instead of the full text",
-      "default": 2000
+      "description": "A file read over about this many tokens gets notes instead of the full text, while file notes are on. /read-router min overrides it",
+      "default": 10000
     }
   },
   "license": "MIT"
