@@ -21,3 +21,5 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 Modified by lxbachit03, 2026-12-11 (harness build 0.6.0): renamed from read-router to mod-read-router.
+
+Modified by lxbachit03, 2026-12-11 (harness build 0.7.0): pane off also closes the open pane.

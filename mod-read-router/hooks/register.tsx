@@ -1,4 +1,5 @@
-// Read Router, harness build 0.6.0 (based on usage-mods 0.1.0 by Nhật Anh AI, MIT).
+// Read Router, harness build 0.7.0 (based on usage-mods 0.1.0 by Nhật Anh AI, MIT).
+// 0.7.0: /mod-read-router pane off also closes the open pane; pane manual leaves it open.
 // 0.5.0: /mod-read-router files project on lets big project files with a listed extension get notes
 // (default .md .txt .html .csv .log; /mod-read-router ext add|remove|default); off by default.
 // docs-harness/tickets/ no longer counts as an instruction path.
@@ -472,8 +473,8 @@ export const register: Register = (on, options) => {
     await loadCards($)
     await $.command.register({
       name: 'mod-read-router',
-      description: 'Read Router (harness build). No argument: what it did. files on / files off: notes for big files outside the project. min <tokens> / min default: the file size that gets notes. full: next big read whole. off / on: this chat. off everywhere / on everywhere. haiku / sonnet. pane: open it; pane auto (or pane on) / pane manual (or pane off): open it at each hand-off or only on request. files project on / off: notes for big project files with a listed extension. ext / ext add / ext remove / ext default: that list',
-      argumentHint: '[files on | files off | min <tokens> | min default | full | off | on | off everywhere | on everywhere | haiku | sonnet | pane | pane auto | pane manual | files project on | files project off | ext | ext add <.ext …> | ext remove <.ext …> | ext default]',
+      description: 'Read Router (harness build). No argument: what it did. files on / files off: notes for big files outside the project. min <tokens> / min default: the file size that gets notes. full: next big read whole. off / on: this chat. off everywhere / on everywhere. haiku / sonnet. pane: open it; pane auto (or pane on) / pane manual: open it at each hand-off or only on request; pane off: pane manual, and close it. files project on / off: notes for big project files with a listed extension. ext / ext add / ext remove / ext default: that list',
+      argumentHint: '[files on | files off | min <tokens> | min default | full | off | on | off everywhere | on everywhere | haiku | sonnet | pane | pane auto | pane manual | pane off | files project on | files project off | ext | ext add <.ext …> | ext remove <.ext …> | ext default]',
       immediate: true,
     })
     return next(e)
@@ -723,10 +724,11 @@ export const register: Register = (on, options) => {
       paneAuto = arg === 'pane auto' || arg === 'pane on'
       await $.store.set('paneAuto', paneAuto)
       if (paneAuto) hiddenIn.delete(sid)
+      if (arg === 'pane off') await $.ui.close({ id: PANE }).catch(() => undefined)
       return {
         text: paneAuto
           ? `${TITLE}: the ${PANE_TITLE} pane opens by itself at each hand-off, in every chat. Closing it keeps it closed in that chat until /mod-read-router pane.`
-          : `${TITLE}: the ${PANE_TITLE} pane opens only on /mod-read-router pane, in every chat.`,
+          : `${TITLE}: ${arg === 'pane off' ? 'pane closed. ' : ''}The ${PANE_TITLE} pane opens only on /mod-read-router pane, in every chat.`,
       }
     }
     if (arg === 'pane') {
@@ -745,7 +747,7 @@ export const register: Register = (on, options) => {
         `Connector results over about ${fmt(CONNECTOR_MIN_CHARS / 4)} tokens go to the helper (guides and artifacts pass whole). File notes: ${filesOn ? 'on' : 'off'}; when on, for files over about ${fmt(minTokens)} tokens (${minFromCommand ? 'set with /mod-read-router min' : 'default'}) outside ${projectDir || 'the project'}. A Read the engine cut short passes whole. Skills, AGENTS.md, CLAUDE.md, memory, settings, .claude/, .agents/ and docs-harness/ (outside tickets/) always pass word for word.`,
         `Project files: ${projectOn ? `on for ${listExts()} over about ${fmt(minTokens)} tokens` : 'off, read word for word'}.`,
         `Pane: ${paneAuto ? (hiddenIn.has(sid) ? 'auto, closed in this chat' : 'auto, opens at each hand-off') : 'manual, opens on /mod-read-router pane'}.`,
-        'Type /mod-read-router files on, files off, files project on, files project off, ext, ext add, ext remove, ext default, min <tokens>, min default, full, off, on, off everywhere, on everywhere, haiku, sonnet, pane, pane auto or pane manual.',
+        'Type /mod-read-router files on, files off, files project on, files project off, ext, ext add, ext remove, ext default, min <tokens>, min default, full, off, on, off everywhere, on everywhere, haiku, sonnet, pane, pane auto, pane manual or pane off.',
       ].join('\n'),
     }
   })
