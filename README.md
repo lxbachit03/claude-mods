@@ -21,7 +21,7 @@ Harness builds of the three usage mods from `usage-mods` 0.1.0 by Nhật Anh AI 
 
 | Mod | What it does | Turn off |
 | --- | --- | --- |
-| `read-router` | Haiku summarises a big MCP connector result and keeps the raw text on disk; guides and artifacts pass whole. File notes stay off until `/read-router files on`, start at 10,000 tokens (`/read-router min <tokens>`), skip a Read the engine cut short, and never touch files under the project folder. MIT, based on Nhật Anh AI's code (see `read-router/LICENSE`). | `/read-router off everywhere` |
+| `read-router` | Haiku summarises a big MCP connector result and keeps the raw text on disk; guides and artifacts pass whole. File notes stay off until `/read-router files on`, start at 10,000 tokens (`/read-router min <tokens>`), skip a Read the engine cut short, and never touch files under the project folder. The hand-offs pane opens on `/read-router pane`, or at each hand-off after `/read-router pane auto`. MIT, based on Nhật Anh AI's code (see `read-router/LICENSE`). | `/read-router off everywhere` |
 | `subagent-router` | Haiku picks the model of a built-in subagent nobody chose a model for; a model the caller set is never changed. Modified MIT code (see `subagent-router/LICENSE`). | `/subagent-router off` |
 | `effort-optimizer` | New code. A judge model (Haiku at low unless `/effort-optimizer judge` sets another) picks the effort, low to max, for each typed turn; the session level comes back after; never runs `/effort`, never writes settings; idle in workers, `-p` runs and subagents. | `/effort-optimizer off` |
 

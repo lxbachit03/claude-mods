@@ -1,4 +1,6 @@
-// Read Router, harness build 0.3.0 (based on usage-mods 0.1.0 by Nhật Anh AI, MIT).
+// Read Router, harness build 0.4.0 (based on usage-mods 0.1.0 by Nhật Anh AI, MIT).
+// 0.4.0: /read-router pane auto opens the hand-offs pane at each hand-off, as 0.1.0 did; pane manual
+// (the default) opens it only on /read-router pane.
 // 0.3.0: file notes start at 10,000 tokens, set with /read-router min <tokens>; a whole-file Read the
 // engine cut at its token cap passes through untouched (notes on the first part read as the whole
 // file); notes name the lines they cover.
@@ -62,6 +64,8 @@ let projectDir = ''
 let minTokens = FILE_MIN_TOKENS
 let minFromOptions = FILE_MIN_TOKENS
 let minFromCommand = false
+// The hand-offs pane opens by itself at each hand-off only after /read-router pane auto (kept in $.store).
+let paneAuto = false
 const offHere = new Set<string>()
 const fullNext = new Set<string>()
 const hiddenIn = new Set<string>()
@@ -229,6 +233,7 @@ async function newCard($: EngineInterface, c: Pick<Card, 'part' | 'label' | 'whe
   cards.push(card)
   if (cards.length > CARDS_KEEP) cards = cards.slice(-CARDS_KEEP)
   await drawCards($)
+  if (paneAuto && !hiddenIn.has(sid)) void $.ui.open({ id: PANE, title: PANE_TITLE }).catch(() => undefined)
   return card
 }
 
@@ -440,6 +445,7 @@ export const register: Register = (on, options) => {
     projectDir = norm(e.cwd)
     offEverywhere = (await $.store.get('off')) === true
     filesOn = (await $.store.get('files')) === true
+    paneAuto = (await $.store.get('paneAuto')) === true
     const savedMin = await $.store.get('minTokens')
     minFromCommand = typeof savedMin === 'number' && savedMin >= MIN_LOW && savedMin <= MIN_HIGH
     minTokens = minFromCommand ? (savedMin as number) : minFromOptions
@@ -449,8 +455,8 @@ export const register: Register = (on, options) => {
     await loadCards($)
     await $.command.register({
       name: 'read-router',
-      description: 'Read Router (harness build). No argument: what it did. files on / files off: notes for big files outside the project. min <tokens> / min default: the file size that gets notes. full: next big read whole. off / on: this chat. off everywhere / on everywhere. haiku / sonnet. pane',
-      argumentHint: '[files on | files off | min <tokens> | min default | full | off | on | off everywhere | on everywhere | haiku | sonnet | pane]',
+      description: 'Read Router (harness build). No argument: what it did. files on / files off: notes for big files outside the project. min <tokens> / min default: the file size that gets notes. full: next big read whole. off / on: this chat. off everywhere / on everywhere. haiku / sonnet. pane: open it; pane auto (or pane on) / pane manual (or pane off): open it at each hand-off or only on request',
+      argumentHint: '[files on | files off | min <tokens> | min default | full | off | on | off everywhere | on everywhere | haiku | sonnet | pane | pane auto | pane manual]',
       immediate: true,
     })
     return next(e)
@@ -657,6 +663,16 @@ export const register: Register = (on, options) => {
       await $.store.set('helper', helper)
       return { text: `${TITLE}: ${MODELS[helper].name} reads big files and results from now on. ${helper === 'sonnet' ? 'Sonnet costs about 20 times more than Haiku per token, still far less than the main model rereading the file.' : ''}`.trim() }
     }
+    if (arg === 'pane auto' || arg === 'pane manual' || arg === 'pane on' || arg === 'pane off') {
+      paneAuto = arg === 'pane auto' || arg === 'pane on'
+      await $.store.set('paneAuto', paneAuto)
+      if (paneAuto) hiddenIn.delete(sid)
+      return {
+        text: paneAuto
+          ? `${TITLE}: the ${PANE_TITLE} pane opens by itself at each hand-off, in every chat. Closing it keeps it closed in that chat until /read-router pane.`
+          : `${TITLE}: the ${PANE_TITLE} pane opens only on /read-router pane, in every chat.`,
+      }
+    }
     if (arg === 'pane') {
       hiddenIn.delete(sid)
       await drawCards($)
@@ -671,7 +687,8 @@ export const register: Register = (on, options) => {
         `${TITLE} is ${(await isOn($)) ? 'on' : 'off'} in this chat. Helper: ${MODELS[helper].name}.`,
         mine.length ? `This chat: ${mine.length} hand-off${mine.length === 1 ? '' : 's'}, ${fmt(before)} to ${fmt(after)} tokens (estimates).` : 'This chat: nothing handed off yet.',
         `Connector results over about ${fmt(CONNECTOR_MIN_CHARS / 4)} tokens go to the helper (guides and artifacts pass whole). File notes: ${filesOn ? 'on' : 'off'}; when on, for files over about ${fmt(minTokens)} tokens (${minFromCommand ? 'set with /read-router min' : 'default'}) outside ${projectDir || 'the project'}. A Read the engine cut short passes whole. Project files, skills, AGENTS.md, CLAUDE.md, memory and settings always pass word for word.`,
-        'Type /read-router files on, files off, min <tokens>, min default, full, off, on, off everywhere, on everywhere, haiku, sonnet or pane.',
+        `Pane: ${paneAuto ? (hiddenIn.has(sid) ? 'auto, closed in this chat' : 'auto, opens at each hand-off') : 'manual, opens on /read-router pane'}.`,
+        'Type /read-router files on, files off, min <tokens>, min default, full, off, on, off everywhere, on everywhere, haiku, sonnet, pane, pane auto or pane manual.',
       ].join('\n'),
     }
   })
