@@ -1,11 +1,11 @@
 /**
- * subagent-router, harness build 0.2.0: based on Nhật Anh AI's usage mods 0.1.0.
+ * subagent-router, harness build 0.3.0: based on Nhật Anh AI's usage mods 0.1.0.
  *
  * Harness changes: it routes only a subagent whose model nobody chose (no Agent
  * `model`, a built-in agent type, not a teammate, fork or resume), so a model
  * the caller or the harness set is never overridden; Haiku judges by default;
  * logs use $.fs (no /bin/sh); data goes to ~/.claude/usage-mods-harness/; the
- * pane opens only on /subagent-router.
+ * pane opens only on /subagent-router and closes on /subagent-router pane off.
  *
  * Contains modified MIT-licensed code; the license and change notes are in
  * LICENSE.
@@ -421,15 +421,19 @@ export const register: Register = (on, options) => {
     await ready($)
     await $.command.register({
       name: NAME,
-      description: 'Sub-agent Router (harness build): Haiku or Sonnet picks the model of a sub-agent nobody chose a model for. No argument: what it picked and the saving. pane, off, on, sonnet, haiku',
-      argumentHint: '[pane | off | on | sonnet | haiku]',
+      description: 'Sub-agent Router (harness build): Haiku or Sonnet picks the model of a sub-agent nobody chose a model for. No argument: what it picked and the saving. pane, pane off, off, on, sonnet, haiku',
+      argumentHint: '[pane | pane off | off | on | sonnet | haiku]',
     })
     return next(e)
   })
 
   on('command.run', { command: NAME }, async ($, e) => {
     await ready($)
-    const arg = e.args.trim().toLowerCase()
+    const arg = e.args.trim().toLowerCase().replace(/\s+/g, ' ')
+    if (arg === 'pane off') {
+      await closePane($)
+      return { text: `${TITLE}: pane closed. Routing stays ${off ? 'off' : 'on'}.` }
+    }
     if (arg === 'off' || arg === 'on') {
       off = arg === 'off'
       await $.store.set('off', off)
