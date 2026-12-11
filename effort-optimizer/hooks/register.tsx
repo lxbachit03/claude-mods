@@ -1,4 +1,4 @@
-// effort-optimizer, harness build 0.3.0. A new implementation, written for this harness;
+// effort-optimizer, harness build 0.4.0. A new implementation, written for this harness;
 // it shares only its name and idea with usage-mods 0.1.0 (Nhật Anh AI) and copies none of its code.
 //
 // For a prompt the person types, Haiku picks the effort the task needs (low, medium, high, xhigh or
@@ -9,15 +9,19 @@
 // the session's level (and the saved default) stay as they are. It holds no prompt and asks
 // nothing. Workers (HARNESS_ROLE=worker, HARNESS_SEARCH_WORKER=1), -p runs and subagents are left
 // alone. Every failure keeps the session's level.
+//
+// The judge's model and effort are the person's to choose (/effort-optimizer judge <model>,
+// /effort-optimizer judge-effort <level>), kept in $.store for every chat. The judge call has no
+// time limit; when a chosen model gives no answer, Haiku judges instead.
 import type { EngineInterface, Register } from 'claude-code'
 
 const NAME = 'effort-optimizer'
 const TITLE = 'Effort Optimizer'
-const JUDGE = 'claude-haiku-5-5'
-const JUDGE_MS = 6000
+const DEFAULT_JUDGE = 'claude-haiku-5-5'
+const DEFAULT_JUDGE_EFFORT: Level = 'low'
+type Level = keyof typeof RANK
 const PROMPT_CHARS = 4000
 const RANK = { low: 0, medium: 1, high: 2, xhigh: 3, max: 4 } as const
-type Level = keyof typeof RANK
 type Pick = { level: Level; from: Level; why: string }
 type Judged = { level: Level | 'keep'; why: string }
 
@@ -44,6 +48,12 @@ const recent: string[] = []
 let raised = 0
 let lowered = 0
 let kept = 0
+let judgeModel = DEFAULT_JUDGE
+let judgeEffort: Level = DEFAULT_JUDGE_EFFORT
+
+function isLevel(v: unknown): v is Level {
+  return typeof v === 'string' && v in RANK
+}
 
 async function findBase($: EngineInterface) {
   const home = ((await $.env.get('USERPROFILE').catch(() => undefined)) || (await $.env.get('HOME').catch(() => undefined)) || '').trim().replace(/\\/g, '/')
@@ -75,10 +85,21 @@ function readPick(text: string): Judged | null {
 }
 
 // Starts at prompt.submit, so Haiku is mostly done by the turn's first request.
-async function judge($: EngineInterface, prompt: string): Promise<Judged | null> {
-  const r = await $.model
-    .complete({ model: JUDGE, system: SYSTEM, prompt: `<request>\n${prompt.replace(/<\/request>/gi, '</ request>')}\n</request>`, maxTokens: 80, effort: 'low', timeoutMs: JUDGE_MS })
+// No time limit: the call ends when the judge answers or the provider ends it.
+async function ask($: EngineInterface, model: string, effort: Level, prompt: string) {
+  return $.model
+    .complete({ model, system: SYSTEM, prompt: `<request>\n${prompt.replace(/<\/request>/gi, '</ request>')}\n</request>`, maxTokens: 200, effort })
     .catch(() => null)
+}
+
+async function judge($: EngineInterface, prompt: string): Promise<Judged | null> {
+  const model = judgeModel
+  const effort = judgeEffort
+  let r = await ask($, model, effort, prompt)
+  if ((!r || !r.isAnswered) && model !== DEFAULT_JUDGE) {
+    await log($, `judge ${model} gave no answer${r ? `: ${r.reason}` : ''}; asking ${DEFAULT_JUDGE}`)
+    r = await ask($, DEFAULT_JUDGE, DEFAULT_JUDGE_EFFORT, prompt)
+  }
   if (!r || !r.isAnswered) {
     await log($, `judge gave no answer${r ? `: ${r.reason}` : ''}`)
     return null
@@ -98,13 +119,17 @@ export const register: Register = on => {
     await findBase($)
     sid = await $.session.id()
     enabled = (await $.store.get('off').catch(() => false)) !== true
+    const m = await $.store.get('judgeModel').catch(() => undefined)
+    judgeModel = typeof m === 'string' && m ? m : DEFAULT_JUDGE
+    const ef = await $.store.get('judgeEffort').catch(() => undefined)
+    judgeEffort = isLevel(ef) ? ef : DEFAULT_JUDGE_EFFORT
     const role = ((await $.env.get('HARNESS_ROLE').catch(() => undefined)) ?? '').trim()
     const searchWorker = ((await $.env.get('HARNESS_SEARCH_WORKER').catch(() => undefined)) ?? '').trim()
     skipReason = !e.isInteractive ? 'a non-interactive run' : role === 'worker' ? 'a harness worker' : searchWorker === '1' ? 'the search worker' : ''
     await $.command.register({
       name: NAME,
-      description: 'Effort Optimizer (harness build): Haiku picks the effort (low to max) for each typed prompt, for that turn only; the session level comes back after. No argument: status. off / on',
-      argumentHint: '[off | on]',
+      description: 'Effort Optimizer (harness build): Haiku picks the effort (low to max) for each typed prompt, for that turn only; the session level comes back after. No argument: status. off / on / judge <model> / judge-effort <level>',
+      argumentHint: '[off | on | judge <model|default> | judge-effort <level|default>]',
       immediate: true,
     })
     return next(e)
@@ -168,6 +193,21 @@ export const register: Register = on => {
 
   on('command.run', { command: NAME }, async ($, e) => {
     const arg = e.args.trim().toLowerCase()
+    const [verb, value = ''] = arg.split(/\s+/, 2)
+    if (verb === 'judge') {
+      if (!value) return { text: `Judge model: ${judgeModel}. Type /effort-optimizer judge <model> (haiku, sonnet, opus or a full id), or judge default.` }
+      if (!/^[a-z0-9][a-z0-9.\-_[\]]*$/.test(value)) return { text: `"${value}" is not a model name. Use haiku, sonnet, opus or a full id such as claude-sonnet-5-5.` }
+      judgeModel = value === 'default' ? DEFAULT_JUDGE : value
+      await $.store.set('judgeModel', judgeModel)
+      return { text: `Judge model is now ${judgeModel} (effort ${judgeEffort}), in every chat. If it gives no answer, ${DEFAULT_JUDGE} judges.` }
+    }
+    if (verb === 'judge-effort') {
+      if (!value) return { text: `Judge effort: ${judgeEffort}. Type /effort-optimizer judge-effort <low|medium|high|xhigh|max>, or default.` }
+      if (value !== 'default' && !isLevel(value)) return { text: `"${value}" is not a level. Use low, medium, high, xhigh, max or default.` }
+      judgeEffort = value === 'default' ? DEFAULT_JUDGE_EFFORT : (value as Level)
+      await $.store.set('judgeEffort', judgeEffort)
+      return { text: `Judge effort is now ${judgeEffort} (model ${judgeModel}), in every chat. A model that takes no effort setting ignores it.` }
+    }
     if (arg === 'off' || arg === 'on') {
       enabled = arg === 'on'
       await $.store.set('off', !enabled)
@@ -178,6 +218,7 @@ export const register: Register = on => {
       text: [
         `${TITLE} (harness build) is ${enabled ? 'on' : 'off'}${skipReason ? `, but idle here: this is ${skipReason}` : ''}.`,
         'Haiku picks the effort (low, medium, high, xhigh or max) for each typed prompt of three words or more. That turn runs at the pick; the next turn starts at the session level again. It never runs /effort or writes settings.',
+        `Judge: ${judgeModel}, effort ${judgeEffort}, no time limit. Change with /effort-optimizer judge <model> and judge-effort <level>.`,
         `This chat: ${raised} raised, ${lowered} lowered, ${kept} kept.`,
         ...(recent.length ? ['Last picks:', ...recent.slice(-5).map(r => `  ${r}`)] : []),
         `Log: ${base}/${NAME}.log. Type /effort-optimizer off or on.`,
