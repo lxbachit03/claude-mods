@@ -38,14 +38,14 @@ export type PickCard = {
 
 declare module 'claude-code' {
   interface PluginState {
-    'subagent-router': {
+    'mod-subagent-router': {
       /** Newest first, capped. */
       cards: Shaped<PickCard[]>
       /** Ids of the cards shown open. */
       open: Shaped<string[]>
       /** How many judge calls run now: the mascot moves while it is above 0. */
       busy: number
-      /** True while /subagent-router off turns the mod off. */
+      /** True while /mod-subagent-router off turns the mod off. */
       off: boolean
       /** The judge's name, Sonnet or Haiku. */
       judge: string

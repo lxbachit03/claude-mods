@@ -8,8 +8,8 @@ import { DOOR_COLORS, dispatcherSvg } from './mascot'
 
 type On = Parameters<Register>[0]
 
-const NAME = 'subagent-router'
-export const PANE = 'subagent-router'
+const NAME = 'mod-subagent-router'
+export const PANE = 'mod-subagent-router'
 export const PANE_TITLE = 'Sub-agent Router'
 const MAX_CARDS = 20
 
@@ -17,17 +17,17 @@ const ACCENT = '#d97757'
 const GOOD = '#16a34a'
 const BAD = '#dc2626'
 
-export const cardsAtom = atom({ plugin: 'subagent-router', key: 'cards' } as const, [] as PickCard[], { shape: 'cards-1' })
-export const openAtom = atom({ plugin: 'subagent-router', key: 'open' } as const, [] as string[], { shape: 'open-1' })
+export const cardsAtom = atom({ plugin: 'mod-subagent-router', key: 'cards' } as const, [] as PickCard[], { shape: 'cards-1' })
+export const openAtom = atom({ plugin: 'mod-subagent-router', key: 'open' } as const, [] as string[], { shape: 'open-1' })
 // How many judge calls run now: two subagents can start at once.
-export const busyAtom = atom({ plugin: 'subagent-router', key: 'busy' } as const, 0)
-export const offAtom = atom({ plugin: 'subagent-router', key: 'off' } as const, false)
+export const busyAtom = atom({ plugin: 'mod-subagent-router', key: 'busy' } as const, 0)
+export const offAtom = atom({ plugin: 'mod-subagent-router', key: 'off' } as const, false)
 // The judge's name, Sonnet or Haiku, for the pane's words.
-export const judgeAtom = atom({ plugin: 'subagent-router', key: 'judge' } as const, 'Sonnet')
+export const judgeAtom = atom({ plugin: 'mod-subagent-router', key: 'judge' } as const, 'Sonnet')
 
 // Module variables start over on a reload; the cards live in $.state.
 let seq = 0
-// The person closed the pane: the mod stops opening it until /subagent-router asks.
+// The person closed the pane: the mod stops opening it until /mod-subagent-router asks.
 let closed = false
 // kept for the copy: never set here: the mod never opens the pane by itself.
 let switchHidden = false
@@ -139,7 +139,7 @@ export function registerPane(on: On) {
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
     const els = $.ui.resolve(e)
     const { Box, Text, Button } = els
-    if (await read($, offAtom)) return <Text dimColor>Turned off. Type /subagent-router on to turn it back on.</Text>
+    if (await read($, offAtom)) return <Text dimColor>Turned off. Type /mod-subagent-router on to turn it back on.</Text>
     // Svg draws on desktop, the editor and mobile; the terminal gets a glyph.
     const Svg = e.surface !== 'terminal' && 'Svg' in els ? els.Svg : null
     const width = Math.max(32, e.props.bodyColumns)

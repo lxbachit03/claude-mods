@@ -5,23 +5,23 @@
   },
   "plugins": [
     {
-      "name": "cache-watch",
-      "source": "./cache-watch",
+      "name": "mod-cache-watch",
+      "source": "./mod-cache-watch",
       "description": "Shows the prompt cache state above the prompt: active or expired, time left, and the estimated cost if it expires; warns 5 minutes before expiry."
     },
     {
-      "name": "read-router",
-      "source": "./read-router",
+      "name": "mod-read-router",
+      "source": "./mod-read-router",
       "description": "Big connector results summarised by Haiku, raw kept on disk; project files always word for word"
     },
     {
-      "name": "subagent-router",
-      "source": "./subagent-router",
+      "name": "mod-subagent-router",
+      "source": "./mod-subagent-router",
       "description": "Picks a model only for sub-agents nobody chose one for; never overrides a chosen model"
     },
     {
-      "name": "effort-optimizer",
-      "source": "./effort-optimizer",
+      "name": "mod-effort-optimizer",
+      "source": "./mod-effort-optimizer",
       "description": "Haiku picks the effort (low to max) for each typed turn; the session level comes back after; never saved"
     }
   ]

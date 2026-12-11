@@ -1,0 +1,9 @@
+{
+  "name": "mod-effort-optimizer",
+  "version": "0.5.0",
+  "description": "Harness build (new code): Haiku picks the effort (low to max, lower or higher than the session) for each typed prompt, for that turn only; the session level comes back after. Shows the pick. Judge model and effort are yours to choose (/mod-effort-optimizer judge, judge-effort). Never runs /effort, never writes settings, never holds a prompt. Idle in workers, -p runs and subagents",
+  "author": {
+    "name": "lxbachit03"
+  },
+  "license": "MIT"
+}

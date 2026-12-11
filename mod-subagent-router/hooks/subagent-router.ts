@@ -1,11 +1,11 @@
 /**
- * subagent-router, harness build 0.3.0: based on Nhật Anh AI's usage mods 0.1.0.
+ * mod-subagent-router, harness build 0.4.0: based on Nhật Anh AI's usage mods 0.1.0.
  *
  * Harness changes: it routes only a subagent whose model nobody chose (no Agent
  * `model`, a built-in agent type, not a teammate, fork or resume), so a model
  * the caller or the harness set is never overridden; Haiku judges by default;
  * logs use $.fs (no /bin/sh); data goes to ~/.claude/usage-mods-harness/; the
- * pane opens only on /subagent-router and closes on /subagent-router pane off.
+ * pane opens only on /mod-subagent-router and closes on /mod-subagent-router pane off.
  *
  * Contains modified MIT-licensed code; the license and change notes are in
  * LICENSE.
@@ -21,7 +21,7 @@
  *   - the deep tier defaults to the main chat's own model;
  *   - the main chat's model is never changed: a model change mid-chat throws
  *     the whole prompt cache away;
- *   - `/subagent-router off` turns every hook into `next(e)`;
+ *   - `/mod-subagent-router off` turns every hook into `next(e)`;
  *   - every subagent pick adds one line to `~/.claude/usage-mods/savings.jsonl`
  *     when the subagent's run ends: the model it ran on, the one it replaced
  *     and what the run would have cost on each, at list price.
@@ -53,7 +53,7 @@ import { rankOf, TIER_ORDER } from './policy'
 import { addCard, closePane, family, openPane, registerPane, resetPane, setBusy, setCard, setJudge, setOff } from './pane'
 import type { Outcome } from '../types'
 
-const NAME = 'subagent-router'
+const NAME = 'mod-subagent-router'
 const TITLE = 'Sub-agent Router'
 
 // Module variables reset on a reload.
@@ -87,10 +87,10 @@ const claudeDirOf = ($: EngineInterface) => claudeDir || `${fromRoot($)}/.claude
 let session = ''
 let timerStarted = false
 
-// The off switch: /subagent-router off|on, kept in $.store for every chat.
+// The off switch: /mod-subagent-router off|on, kept in $.store for every chat.
 let off = false
 
-// The judge: the judgeModel setting, unless /subagent-router sonnet|haiku chose one (kept in $.store).
+// The judge: the judgeModel setting, unless /mod-subagent-router sonnet|haiku chose one (kept in $.store).
 let settingJudge: JudgeKey = DEFAULT_JUDGE
 let judgeKey: JudgeKey = DEFAULT_JUDGE
 const judgeName = () => JUDGES[judgeKey].name
@@ -448,14 +448,14 @@ export const register: Register = (on, options) => {
       await setJudge($, judgeName())
       return { text: `${TITLE}: ${judgeName()} (${JUDGES[chosen].id}) now judges each sub-agent's task, in every chat.` }
     }
-    if (off) return { text: `${TITLE} is off. Type /subagent-router on to turn it back on.` }
+    if (off) return { text: `${TITLE} is off. Type /mod-subagent-router on to turn it back on.` }
     await openPane($, true)
     if (arg === 'pane') {
       return { text: `${TITLE}: pane open. This chat: ${sessionPicks} picks logged, about $${usd(sessionSaved).toFixed(4)} saved (estimate).` }
     }
     const lines = [
       `${TITLE} is on.`,
-      `Judge: ${JUDGES[judgeKey].id} (JSON tier and confidence; /subagent-router ${judgeKey === 'sonnet' ? 'haiku' : 'sonnet'} to switch). Moves down only at confidence ${policy.minDowngradeConfidence} or more, up at ${policy.minUpgradeConfidence} or more. Time limit ${cfg.timeoutMs}ms.`,
+      `Judge: ${JUDGES[judgeKey].id} (JSON tier and confidence; /mod-subagent-router ${judgeKey === 'sonnet' ? 'haiku' : 'sonnet'} to switch). Moves down only at confidence ${policy.minDowngradeConfidence} or more, up at ${policy.minUpgradeConfidence} or more. Time limit ${cfg.timeoutMs}ms.`,
       `Tiers: simple jobs ${policy.tiers.fast}, everyday jobs ${policy.tiers.balanced}, hard jobs ${policy.tiers.deep || 'the main chat model'}. The main chat's own model is never changed, and a sub-agent whose model the caller set is left alone.`,
       `This chat: ${sessionPicks} picks logged, about $${usd(sessionSaved).toFixed(4)} saved at list price (an estimate).`,
       ...(recent.length > 0 ? ['Last picks:', ...recent.slice(-5).map(r => `  ${r}`)] : []),

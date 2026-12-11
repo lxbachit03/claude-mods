@@ -45,3 +45,5 @@ on request; the macOS-only "open" call replaced with a toast.
 
 Modified by lxbachit03, 2026-12-11 (harness build 0.3.0): /subagent-router pane off closes
 the pane and leaves the routing as it is.
+
+Modified by lxbachit03, 2026-12-11 (harness build 0.4.0): renamed from subagent-router to mod-subagent-router.

@@ -1,26 +1,26 @@
-// Read Router, harness build 0.5.0 (based on usage-mods 0.1.0 by Nhật Anh AI, MIT).
-// 0.5.0: /read-router files project on lets big project files with a listed extension get notes
-// (default .md .txt .html .csv .log; /read-router ext add|remove|default); off by default.
+// Read Router, harness build 0.6.0 (based on usage-mods 0.1.0 by Nhật Anh AI, MIT).
+// 0.5.0: /mod-read-router files project on lets big project files with a listed extension get notes
+// (default .md .txt .html .csv .log; /mod-read-router ext add|remove|default); off by default.
 // docs-harness/tickets/ no longer counts as an instruction path.
-// 0.4.0: /read-router pane auto opens the hand-offs pane at each hand-off, as 0.1.0 did; pane manual
-// (the default) opens it only on /read-router pane.
-// 0.3.0: file notes start at 10,000 tokens, set with /read-router min <tokens>; a whole-file Read the
+// 0.4.0: /mod-read-router pane auto opens the hand-offs pane at each hand-off, as 0.1.0 did; pane manual
+// (the default) opens it only on /mod-read-router pane.
+// 0.3.0: file notes start at 10,000 tokens, set with /mod-read-router min <tokens>; a whole-file Read the
 // engine cut at its token cap passes through untouched (notes on the first part read as the whole
 // file); notes name the lines they cover.
 // Harness changes: file notes are off by default and never touch files inside the session's project;
 // connector tools whose text must stay exact (guides, artifacts) pass whole; notes are framed as an
 // unverified summary; logs use $.fs (no /bin/sh); raw results older than 7 days are pruned; the pane
-// opens only on /read-router pane.
+// opens only on /mod-read-router pane.
 import type { EngineInterface, Register, SessionMessage } from 'claude-code'
 
 import type { Card } from '../types'
 
-const NAME = 'read-router'
+const NAME = 'mod-read-router'
 const TITLE = 'Read Router'
-const PANE = 'read-router'
+const PANE = 'mod-read-router'
 const PANE_TITLE = 'Helper hand-offs'
-const CARDS = { plugin: 'read-router', key: 'cards' } as const
-const OPEN = { plugin: 'read-router', key: 'open' } as const
+const CARDS = { plugin: 'mod-read-router', key: 'cards' } as const
+const OPEN = { plugin: 'mod-read-router', key: 'open' } as const
 
 const MODELS = {
   haiku: { id: 'claude-haiku-5-5', name: 'Haiku' },
@@ -29,7 +29,7 @@ const MODELS = {
 type Helper = keyof typeof MODELS
 
 // A file over this many tokens (about 4 characters each) goes to the helper, unless the person set
-// another with /read-router min. Below it a whole read costs cents and the helper adds 15-25 s.
+// another with /mod-read-router min. Below it a whole read costs cents and the helper adds 15-25 s.
 const FILE_MIN_TOKENS = 10_000
 const MIN_LOW = 1_000
 const MIN_HIGH = 1_000_000
@@ -46,10 +46,10 @@ const CARDS_KEEP = 40
 const IMAGE_EXT = new Set(['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'tif', 'tiff', 'heic', 'heif', 'ico', 'avif', 'svg'])
 // Connector tools that belong to the app, browsers or other mods: never touched.
 const SKIP_SERVER =
-  /^mcp__(ccd_[a-z_]+|plugin-authoring|Claude_Browser|claude-in-chrome|Control_Chrome|computer-use|playwright|Claude_Code_iOS_Simulator|terminal|visualize|scheduled-tasks|mcp-registry|read-router|subagent-router|effort-optimizer|cache-clock|handoff|savings)__/
+  /^mcp__(ccd_[a-z_]+|plugin-authoring|Claude_Browser|claude-in-chrome|Control_Chrome|computer-use|playwright|Claude_Code_iOS_Simulator|terminal|visualize|scheduled-tasks|mcp-registry|mod-read-router|mod-subagent-router|mod-effort-optimizer|cache-clock|handoff|savings)__/
 const SKIP_TOOL = /__(read_page|find|screenshot|show_widget|read_widget_context|read_me|guide|read_artifact|get_artifact|edit_version)$/i
 const RESULT_DAYS = 7
-// Project files with these extensions may get notes after /read-router files project on.
+// Project files with these extensions may get notes after /mod-read-router files project on.
 const DEFAULT_EXTS = ['md', 'txt', 'html', 'csv', 'log']
 // Extensions the person may list but should know Edit needs exact lines for.
 const CODE_EXT = new Set(['ts', 'tsx', 'js', 'jsx', 'mjs', 'cjs', 'mts', 'cts', 'py', 'go', 'rs', 'java', 'cs', 'c', 'h', 'cpp', 'hpp', 'rb', 'php', 'swift', 'kt', 'scala', 'sh', 'ps1', 'sql', 'vue', 'svelte', 'css', 'scss', 'json', 'yaml', 'yml', 'toml', 'xml'])
@@ -64,16 +64,16 @@ let base = ''
 let sid = ''
 let helper: Helper = 'haiku'
 let offEverywhere = false
-// Harness: file notes stay off until /read-router files on; files under the project never get notes.
+// Harness: file notes stay off until /mod-read-router files on; files under the project never get notes.
 let filesOn = false
 let projectDir = ''
-// The file threshold: /read-router min (kept in $.store), else the plugin option, else FILE_MIN_TOKENS.
+// The file threshold: /mod-read-router min (kept in $.store), else the plugin option, else FILE_MIN_TOKENS.
 let minTokens = FILE_MIN_TOKENS
 let minFromOptions = FILE_MIN_TOKENS
 let minFromCommand = false
-// The hand-offs pane opens by itself at each hand-off only after /read-router pane auto (kept in $.store).
+// The hand-offs pane opens by itself at each hand-off only after /mod-read-router pane auto (kept in $.store).
 let paneAuto = false
-// Project files get notes only after /read-router files project on, and only for listed extensions.
+// Project files get notes only after /mod-read-router files project on, and only for listed extensions.
 let projectOn = false
 let exts = new Set<string>(DEFAULT_EXTS)
 const offHere = new Set<string>()
@@ -335,7 +335,7 @@ function frame(path: string, body: string, model: string, cover: string) {
     '',
     body,
     '',
-    `To quote exact text or before an Edit, read a range of under ${EDIT_LINES} lines with offset and limit. Reading the whole file again returns notes. If every word must be exact, ask the person to type /read-router full, then read it again.`,
+    `To quote exact text or before an Edit, read a range of under ${EDIT_LINES} lines with offset and limit. Reading the whole file again returns notes. If every word must be exact, ask the person to type /mod-read-router full, then read it again.`,
   ].join('\n')
 }
 
@@ -471,7 +471,7 @@ export const register: Register = (on, options) => {
     if (saved === 'haiku' || saved === 'sonnet') helper = saved
     await loadCards($)
     await $.command.register({
-      name: 'read-router',
+      name: 'mod-read-router',
       description: 'Read Router (harness build). No argument: what it did. files on / files off: notes for big files outside the project. min <tokens> / min default: the file size that gets notes. full: next big read whole. off / on: this chat. off everywhere / on everywhere. haiku / sonnet. pane: open it; pane auto (or pane on) / pane manual (or pane off): open it at each hand-off or only on request. files project on / off: notes for big project files with a listed extension. ext / ext add / ext remove / ext default: that list',
       argumentHint: '[files on | files off | min <tokens> | min default | full | off | on | off everywhere | on everywhere | haiku | sonnet | pane | pane auto | pane manual | files project on | files project off | ext | ext add <.ext …> | ext remove <.ext …> | ext default]',
       immediate: true,
@@ -539,7 +539,7 @@ export const register: Register = (on, options) => {
     if (e.id === PANE && e.origin.kind === 'person') {
       hiddenIn.add(sid)
       void Promise.resolve()
-        .then(() => $.ui.toast(`${PANE_TITLE} closed in this chat. Type /read-router pane to show it again.`))
+        .then(() => $.ui.toast(`${PANE_TITLE} closed in this chat. Type /mod-read-router pane to show it again.`))
         .catch(() => undefined)
     }
     return next(e)
@@ -638,7 +638,7 @@ export const register: Register = (on, options) => {
     )
   })
 
-  on('command.run', { command: 'read-router' }, async ($, e) => {
+  on('command.run', { command: 'mod-read-router' }, async ($, e) => {
     const arg = e.args.trim().toLowerCase().replace(/\s+/g, ' ')
     if (arg === 'files project on' || arg === 'files project off') {
       projectOn = arg === 'files project on'
@@ -652,14 +652,14 @@ export const register: Register = (on, options) => {
     if (arg === 'ext' || arg.startsWith('ext ')) {
       const [, verb = '', ...rest] = arg.split(' ')
       const names = rest.join(' ').split(/[\s,]+/).map(x => x.replace(/^\*?\./, '')).filter(Boolean)
-      if (verb === '') return { text: `${TITLE}: project files may get notes when they end in ${listExts()}. Project file notes are ${projectOn ? 'on' : 'off (/read-router files project on)'}.` }
+      if (verb === '') return { text: `${TITLE}: project files may get notes when they end in ${listExts()}. Project file notes are ${projectOn ? 'on' : 'off (/mod-read-router files project on)'}.` }
       if (verb === 'default') {
         exts = new Set(DEFAULT_EXTS)
         await $.store.delete('exts')
         return { text: `${TITLE}: the list is back to ${listExts()}.` }
       }
       if ((verb !== 'add' && verb !== 'remove') || names.length === 0) {
-        return { text: `${TITLE}: type /read-router ext add .json .xml, ext remove .html, ext default, or ext to see the list.` }
+        return { text: `${TITLE}: type /mod-read-router ext add .json .xml, ext remove .html, ext default, or ext to see the list.` }
       }
       const bad = names.filter(x => !/^[a-z0-9][a-z0-9_-]{0,15}$/.test(x))
       const never = names.filter(x => x === 'pdf' || x === 'ipynb' || IMAGE_EXT.has(x))
@@ -673,14 +673,14 @@ export const register: Register = (on, options) => {
           bad.length ? `Not an extension, skipped: ${bad.join(' ')}.` : '',
           never.length ? `Never summarised (the mod cannot read them as text): ${never.map(x => '.' + x).join(' ')}.` : '',
           code.length ? `Code files (${code.map(x => '.' + x).join(' ')}) will reach Claude as notes: before an Edit it must read the exact lines, so edits get slower.` : '',
-          projectOn ? '' : 'Project file notes are off: /read-router files project on.',
+          projectOn ? '' : 'Project file notes are off: /mod-read-router files project on.',
         ].filter(Boolean).join(' '),
       }
     }
     if (arg === 'files on' || arg === 'files off') {
       filesOn = arg === 'files on'
       await $.store.set('files', filesOn)
-      return { text: `${TITLE}: notes for big files outside the project are ${filesOn ? 'on' : 'off'} in every chat. Files inside the project follow /read-router files project on|off (now ${projectOn ? 'on' : 'off'}).` }
+      return { text: `${TITLE}: notes for big files outside the project are ${filesOn ? 'on' : 'off'} in every chat. Files inside the project follow /mod-read-router files project on|off (now ${projectOn ? 'on' : 'off'}).` }
     }
     if (arg === 'min' || arg.startsWith('min ')) {
       const v = arg.slice(3).trim().replace(/[,_\s]/g, '')
@@ -693,12 +693,12 @@ export const register: Register = (on, options) => {
       const m = /^(\d+(?:\.\d+)?)(k)?$/.exec(v)
       const n = m ? Math.round(Number(m[1]) * (m[2] ? 1000 : 1)) : NaN
       if (!Number.isFinite(n) || n < MIN_LOW || n > MIN_HIGH) {
-        return { text: `${TITLE}: give a token count from 1,000 to 1,000,000, for example /read-router min 20000 or min 20k, or /read-router min default (${fmt(minFromOptions)}). Now: ${fmt(minTokens)}.` }
+        return { text: `${TITLE}: give a token count from 1,000 to 1,000,000, for example /mod-read-router min 20000 or min 20k, or /mod-read-router min default (${fmt(minFromOptions)}). Now: ${fmt(minTokens)}.` }
       }
       await $.store.set('minTokens', n)
       minFromCommand = true
       minTokens = n
-      return { text: `${TITLE}: files over about ${fmt(n)} tokens (about ${fmt(n * 4)} characters) get notes, in every chat. This applies only while file notes are on${filesOn ? '' : ' (they are off: /read-router files on)'}.` }
+      return { text: `${TITLE}: files over about ${fmt(n)} tokens (about ${fmt(n * 4)} characters) get notes, in every chat. This applies only while file notes are on${filesOn ? '' : ' (they are off: /mod-read-router files on)'}.` }
     }
     if (arg === 'full') {
       fullNext.add(sid)
@@ -707,7 +707,7 @@ export const register: Register = (on, options) => {
     if (arg === 'off' || arg === 'on') {
       if (arg === 'off') offHere.add(sid)
       else offHere.delete(sid)
-      return { text: `${TITLE} is ${arg} in this chat.${arg === 'on' && offEverywhere ? ' It is still off everywhere: type /read-router on everywhere.' : ''}` }
+      return { text: `${TITLE} is ${arg} in this chat.${arg === 'on' && offEverywhere ? ' It is still off everywhere: type /mod-read-router on everywhere.' : ''}` }
     }
     if (arg === 'off everywhere' || arg === 'on everywhere') {
       offEverywhere = arg === 'off everywhere'
@@ -725,8 +725,8 @@ export const register: Register = (on, options) => {
       if (paneAuto) hiddenIn.delete(sid)
       return {
         text: paneAuto
-          ? `${TITLE}: the ${PANE_TITLE} pane opens by itself at each hand-off, in every chat. Closing it keeps it closed in that chat until /read-router pane.`
-          : `${TITLE}: the ${PANE_TITLE} pane opens only on /read-router pane, in every chat.`,
+          ? `${TITLE}: the ${PANE_TITLE} pane opens by itself at each hand-off, in every chat. Closing it keeps it closed in that chat until /mod-read-router pane.`
+          : `${TITLE}: the ${PANE_TITLE} pane opens only on /mod-read-router pane, in every chat.`,
       }
     }
     if (arg === 'pane') {
@@ -742,10 +742,10 @@ export const register: Register = (on, options) => {
       text: [
         `${TITLE} is ${(await isOn($)) ? 'on' : 'off'} in this chat. Helper: ${MODELS[helper].name}.`,
         mine.length ? `This chat: ${mine.length} hand-off${mine.length === 1 ? '' : 's'}, ${fmt(before)} to ${fmt(after)} tokens (estimates).` : 'This chat: nothing handed off yet.',
-        `Connector results over about ${fmt(CONNECTOR_MIN_CHARS / 4)} tokens go to the helper (guides and artifacts pass whole). File notes: ${filesOn ? 'on' : 'off'}; when on, for files over about ${fmt(minTokens)} tokens (${minFromCommand ? 'set with /read-router min' : 'default'}) outside ${projectDir || 'the project'}. A Read the engine cut short passes whole. Skills, AGENTS.md, CLAUDE.md, memory, settings, .claude/, .agents/ and docs-harness/ (outside tickets/) always pass word for word.`,
+        `Connector results over about ${fmt(CONNECTOR_MIN_CHARS / 4)} tokens go to the helper (guides and artifacts pass whole). File notes: ${filesOn ? 'on' : 'off'}; when on, for files over about ${fmt(minTokens)} tokens (${minFromCommand ? 'set with /mod-read-router min' : 'default'}) outside ${projectDir || 'the project'}. A Read the engine cut short passes whole. Skills, AGENTS.md, CLAUDE.md, memory, settings, .claude/, .agents/ and docs-harness/ (outside tickets/) always pass word for word.`,
         `Project files: ${projectOn ? `on for ${listExts()} over about ${fmt(minTokens)} tokens` : 'off, read word for word'}.`,
-        `Pane: ${paneAuto ? (hiddenIn.has(sid) ? 'auto, closed in this chat' : 'auto, opens at each hand-off') : 'manual, opens on /read-router pane'}.`,
-        'Type /read-router files on, files off, files project on, files project off, ext, ext add, ext remove, ext default, min <tokens>, min default, full, off, on, off everywhere, on everywhere, haiku, sonnet, pane, pane auto or pane manual.',
+        `Pane: ${paneAuto ? (hiddenIn.has(sid) ? 'auto, closed in this chat' : 'auto, opens at each hand-off') : 'manual, opens on /mod-read-router pane'}.`,
+        'Type /mod-read-router files on, files off, files project on, files project off, ext, ext add, ext remove, ext default, min <tokens>, min default, full, off, on, off everywhere, on everywhere, haiku, sonnet, pane, pane auto or pane manual.',
       ].join('\n'),
     }
   })

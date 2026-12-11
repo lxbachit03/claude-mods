@@ -13,7 +13,7 @@ export type CacheEntry = {
 
 declare module 'claude-code' {
   interface PluginState {
-    'cache-watch': {
+    'mod-cache-watch': {
       last: CacheEntry | null
       tick: number
       warnedAt: number

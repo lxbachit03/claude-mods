@@ -1,5 +1,5 @@
 /**
- * subagent-router: pure decision logic. Modified MIT-licensed code (see LICENSE).
+ * mod-subagent-router: pure decision logic. Modified MIT-licensed code (see LICENSE).
  *
  * No `$` and no I/O here: this module only builds the prompt the judge
  * reads, reads its answer, and turns that answer into a model id. The hooks

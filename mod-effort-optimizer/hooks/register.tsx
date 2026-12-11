@@ -1,4 +1,4 @@
-// effort-optimizer, harness build 0.4.0. A new implementation, written for this harness;
+// mod-effort-optimizer, harness build 0.5.0. A new implementation, written for this harness;
 // it shares only its name and idea with usage-mods 0.1.0 (Nhật Anh AI) and copies none of its code.
 //
 // For a prompt the person types, Haiku picks the effort the task needs (low, medium, high, xhigh or
@@ -10,12 +10,12 @@
 // nothing. Workers (HARNESS_ROLE=worker, HARNESS_SEARCH_WORKER=1), -p runs and subagents are left
 // alone. Every failure keeps the session's level.
 //
-// The judge's model and effort are the person's to choose (/effort-optimizer judge <model>,
-// /effort-optimizer judge-effort <level>), kept in $.store for every chat. The judge call has no
+// The judge's model and effort are the person's to choose (/mod-effort-optimizer judge <model>,
+// /mod-effort-optimizer judge-effort <level>), kept in $.store for every chat. The judge call has no
 // time limit; when a chosen model gives no answer, Haiku judges instead.
 import type { EngineInterface, Register } from 'claude-code'
 
-const NAME = 'effort-optimizer'
+const NAME = 'mod-effort-optimizer'
 const TITLE = 'Effort Optimizer'
 const DEFAULT_JUDGE = 'claude-haiku-5-5'
 const DEFAULT_JUDGE_EFFORT: Level = 'low'
@@ -195,14 +195,14 @@ export const register: Register = on => {
     const arg = e.args.trim().toLowerCase()
     const [verb, value = ''] = arg.split(/\s+/, 2)
     if (verb === 'judge') {
-      if (!value) return { text: `Judge model: ${judgeModel}. Type /effort-optimizer judge <model> (haiku, sonnet, opus or a full id), or judge default.` }
+      if (!value) return { text: `Judge model: ${judgeModel}. Type /mod-effort-optimizer judge <model> (haiku, sonnet, opus or a full id), or judge default.` }
       if (!/^[a-z0-9][a-z0-9.\-_[\]]*$/.test(value)) return { text: `"${value}" is not a model name. Use haiku, sonnet, opus or a full id such as claude-sonnet-5-5.` }
       judgeModel = value === 'default' ? DEFAULT_JUDGE : value
       await $.store.set('judgeModel', judgeModel)
       return { text: `Judge model is now ${judgeModel} (effort ${judgeEffort}), in every chat. If it gives no answer, ${DEFAULT_JUDGE} judges.` }
     }
     if (verb === 'judge-effort') {
-      if (!value) return { text: `Judge effort: ${judgeEffort}. Type /effort-optimizer judge-effort <low|medium|high|xhigh|max>, or default.` }
+      if (!value) return { text: `Judge effort: ${judgeEffort}. Type /mod-effort-optimizer judge-effort <low|medium|high|xhigh|max>, or default.` }
       if (value !== 'default' && !isLevel(value)) return { text: `"${value}" is not a level. Use low, medium, high, xhigh, max or default.` }
       judgeEffort = value === 'default' ? DEFAULT_JUDGE_EFFORT : (value as Level)
       await $.store.set('judgeEffort', judgeEffort)
@@ -218,10 +218,10 @@ export const register: Register = on => {
       text: [
         `${TITLE} (harness build) is ${enabled ? 'on' : 'off'}${skipReason ? `, but idle here: this is ${skipReason}` : ''}.`,
         'Haiku picks the effort (low, medium, high, xhigh or max) for each typed prompt of three words or more. That turn runs at the pick; the next turn starts at the session level again. It never runs /effort or writes settings.',
-        `Judge: ${judgeModel}, effort ${judgeEffort}, no time limit. Change with /effort-optimizer judge <model> and judge-effort <level>.`,
+        `Judge: ${judgeModel}, effort ${judgeEffort}, no time limit. Change with /mod-effort-optimizer judge <model> and judge-effort <level>.`,
         `This chat: ${raised} raised, ${lowered} lowered, ${kept} kept.`,
         ...(recent.length ? ['Last picks:', ...recent.slice(-5).map(r => `  ${r}`)] : []),
-        `Log: ${base}/${NAME}.log. Type /effort-optimizer off or on.`,
+        `Log: ${base}/${NAME}.log. Type /mod-effort-optimizer off or on.`,
       ].join('\n'),
     }
   })

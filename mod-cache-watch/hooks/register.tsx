@@ -3,10 +3,10 @@ import type { Register } from 'claude-code'
 
 import type { CacheEntry } from '../types'
 
-const last = atom({ plugin: 'cache-watch', key: 'last' } as const, null)
-const tick = atom({ plugin: 'cache-watch', key: 'tick' } as const, 0)
-const warnedAt = atom({ plugin: 'cache-watch', key: 'warnedAt' } as const, 0)
-const isHidden = atom({ plugin: 'cache-watch', key: 'isHidden' } as const, false)
+const last = atom({ plugin: 'mod-cache-watch', key: 'last' } as const, null)
+const tick = atom({ plugin: 'mod-cache-watch', key: 'tick' } as const, 0)
+const warnedAt = atom({ plugin: 'mod-cache-watch', key: 'warnedAt' } as const, 0)
+const isHidden = atom({ plugin: 'mod-cache-watch', key: 'isHidden' } as const, false)
 
 const MIN = 60_000
 const TTL_5M = 5 * MIN
@@ -52,7 +52,7 @@ const costs = (entry: CacheEntry) => {
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     await $.command.register({
-      name: 'cache-watch',
+      name: 'mod-cache-watch',
       description: 'Show or hide the prompt cache status band',
     })
 
@@ -87,10 +87,10 @@ export const register: Register = on => {
     return result
   })
 
-  on('command.run', { command: 'cache-watch' }, async $ => {
+  on('command.run', { command: 'mod-cache-watch' }, async $ => {
     const isNowHidden = await update($, isHidden, hidden => !hidden)
 
-    return { text: isNowHidden ? 'Cache status band hidden. Run /cache-watch to show it.' : 'Cache status band shown.' }
+    return { text: isNowHidden ? 'Cache status band hidden. Run /mod-cache-watch to show it.' : 'Cache status band shown.' }
   })
 
   on('turn.step', async function*($, e, next) {

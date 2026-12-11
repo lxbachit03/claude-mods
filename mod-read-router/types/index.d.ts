@@ -33,7 +33,7 @@ export type Card = {
 
 declare module 'claude-code' {
   interface PluginState {
-    'read-router': {
+    'mod-read-router': {
       cards: Card[]
       /** The card whose notes are open, or ''. */
       open: string
