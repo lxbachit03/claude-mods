@@ -418,14 +418,25 @@ function fixLines(note: string, part: string, maxLine: number): { text: string; 
     }
   }
   let headed = 0
-  const byHead = note.replace(/\b([A-Za-z]{1,6}-\d+(?:-\d+)*)\b([^;\n]{0,40}?)\bL(\d+)(?:-(L?)(\d+))?\b/g, (all, id: string, mid: string, n: string, p: string | undefined, end: string | undefined) => {
+  const REF_RE = /\b([A-Za-z]{1,6}-\d+(?:-\d+)*)\b([^;\n]{0,40}?)\bL(\d+)(?:-(L?)(\d+))?\b/g
+  // 0.9.12: two or more different ids cited at the same line cannot all start there ("AC-21-02 L3817; AC-21-03
+  // L3817"), so for those the "that line mentions the id" exemption does not apply.
+  const sharedAt = new Map<number, Set<string>>()
+  for (const m of note.matchAll(REF_RE)) {
+    const key = (m[1] ?? '').toLowerCase()
+    if (heads.get(key)?.length !== 1) continue
+    const line = Number(m[3])
+    sharedAt.set(line, (sharedAt.get(line) ?? new Set<string>()).add(key))
+  }
+  const byHead = note.replace(REF_RE, (all, id: string, mid: string, n: string, p: string | undefined, end: string | undefined) => {
     const at = heads.get(id.toLowerCase())
     if (!at || at.length !== 1) return all
     const h = at[0] as number
     const cited = Number(n)
     if (cited === h) return all
     const key = id.toLowerCase()
-    if ([...byLine].some(([k, t]) => k === cited && t.includes(key))) return all
+    const shared = (sharedAt.get(cited)?.size ?? 0) > 1
+    if (!shared && [...byLine].some(([k, t]) => k === cited && t.includes(key))) return all
     headed += 1
     const tail = end === undefined ? '' : `-${p ?? ''}${h + Math.max(0, Number(end) - cited)}`
     return `${id}${mid}L${h}${tail}`
@@ -440,7 +451,11 @@ function fixLines(note: string, part: string, maxLine: number): { text: string; 
     const hits = [...byLine].filter(([, t]) => t.includes(needle)).map(([n]) => n)
     // 0.9.7: a reference list is "L3053", "L3053-3054" or "L3053, 3060": the first number has the L, later ones
     // may be bare. Every number is checked. A range keeps its length when its first number is moved.
-    const out = tail.replace(/\bL\d+(?:-L?\d+)?(?:,\s*L?\d+(?:-L?\d+)?)*/g, (list: string) => {
+    // 0.9.12: only the numbers before the next ";" or id belong to this string; later ones belong to other ids.
+    const stop = tail.search(/;|\b[A-Za-z]{1,6}-\d+(?:-\d+)*\b/)
+    const own = stop < 0 ? tail : tail.slice(0, stop)
+    const others = stop < 0 ? '' : tail.slice(stop)
+    const out = own.replace(/\bL\d+(?:-L?\d+)?(?:,\s*L?\d+(?:-L?\d+)?)*/g, (list: string) => {
       const toks = list.split(/,\s*/).map(tok => {
         const m = /^(L?)(\d+)(?:-(L?)(\d+))?$/.exec(tok)
         if (!m) return tok
@@ -462,7 +477,7 @@ function fixLines(note: string, part: string, maxLine: number): { text: string; 
       }
       return toks.join(', ')
     })
-    return `${q}${s}${q}${out}`
+    return `${q}${s}${q}${out}${others}`
   })
   // 0.9.10: a line number beyond the file's last line ("L3323371", "L31003") is a helper slip, such as two numbers
   // run together. The true number is unknown, so it becomes "L?" and the reader is not given a false place.
