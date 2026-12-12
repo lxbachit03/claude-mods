@@ -399,13 +399,38 @@ const squash = (s: string) => s.toLowerCase().replace(/\s+/g, ' ').trim()
 // line number is checked against the part's own lines: it stands when the string is on that line or within
 // two lines of it. It is moved only when the string occurs on exactly one line of the part, so a number is
 // never changed to a guess. Numbers beside no quoted string are left as written.
-function fixLines(note: string, part: string, maxLine: number): { text: string; checked: number; fixed: number; reordered: number; invalid: number } {
+// 0.9.11: an id such as "AC-26-01" that is the first id of exactly one markdown heading of the part has a known
+// start line. "AC-26-01 at L4783" is moved to that heading's line when line 4783 does not hold the id at all
+// (a cited line that does mention the id stays: it is a mention, not a start).
+const ID_RE = /\b[A-Za-z]{1,6}-\d+(?:-\d+)*\b/g
+
+function fixLines(note: string, part: string, maxLine: number): { text: string; checked: number; fixed: number; reordered: number; invalid: number; headed: number } {
   const byLine = new Map<number, string>()
+  const heads = new Map<string, number[]>()
   for (const l of part.split('\n')) {
     // [\s\S], not ".": a line of a Windows file ends in \r, which "." does not match.
     const m = /^L(\d+):\s?([\s\S]*)$/.exec(l)
-    if (m) byLine.set(Number(m[1]), squash(m[2] ?? ''))
+    if (!m) continue
+    byLine.set(Number(m[1]), squash(m[2] ?? ''))
+    if (/^#{1,6}\s/.test(m[2] ?? '')) {
+      const first = (m[2] ?? '').match(ID_RE)?.[0]?.toLowerCase()
+      if (first) heads.set(first, [...(heads.get(first) ?? []), Number(m[1])])
+    }
   }
+  let headed = 0
+  const byHead = note.replace(/\b([A-Za-z]{1,6}-\d+(?:-\d+)*)\b([^;\n]{0,40}?)\bL(\d+)(?:-(L?)(\d+))?\b/g, (all, id: string, mid: string, n: string, p: string | undefined, end: string | undefined) => {
+    const at = heads.get(id.toLowerCase())
+    if (!at || at.length !== 1) return all
+    const h = at[0] as number
+    const cited = Number(n)
+    if (cited === h) return all
+    const key = id.toLowerCase()
+    if ([...byLine].some(([k, t]) => k === cited && t.includes(key))) return all
+    headed += 1
+    const tail = end === undefined ? '' : `-${p ?? ''}${h + Math.max(0, Number(end) - cited)}`
+    return `${id}${mid}L${h}${tail}`
+  })
+  note = byHead
   let checked = 0
   let fixed = 0
   let reordered = 0
@@ -454,7 +479,7 @@ function fixLines(note: string, part: string, maxLine: number): { text: string; 
     }
     return ref
   })
-  return { text: clean, checked, fixed, reordered, invalid }
+  return { text: clean, checked, fixed, reordered, invalid, headed }
 }
 
 // "L12-L40" for a part of numbered lines ("L12: ..."), from its first and last numbered line.
@@ -517,6 +542,7 @@ async function fileNotes($: EngineInterface, e: { file_path: string; tool_use_id
   let fixedRefs = 0
   let reorderedRefs = 0
   let invalidRefs = 0
+  let headedRefs = 0
   const texts = asked.texts.map((t, i) => {
     let note = t
     if (asked.cut[i]) {
@@ -527,6 +553,7 @@ async function fileNotes($: EngineInterface, e: { file_path: string; tool_use_id
     // Line numbers beside quoted strings are checked against the part itself.
     const checked = fixLines(note, parts[i] ?? '', totalLines)
     invalidRefs += checked.invalid
+    headedRefs += checked.headed
     checkedRefs += checked.checked
     fixedRefs += checked.fixed
     reorderedRefs += checked.reordered
@@ -546,6 +573,7 @@ async function fileNotes($: EngineInterface, e: { file_path: string; tool_use_id
   await ledger($, { part: 'file', toolUseId: e.tool_use_id, action: `notes on ${baseName(e.file_path)}`, before, after, inTok: asked.inTok, outTok: asked.outTok, detail: e.file_path })
   await log($, `route ${e.file_path}: ${before} to ${after} tokens`)
   if (checkedRefs > 0) await log($, `line check: ${checkedRefs} line numbers beside quoted strings, ${fixedRefs} moved, ${reorderedRefs} reordered`)
+  if (headedRefs > 0) await log($, `line check: ${headedRefs} heading id${headedRefs === 1 ? '' : 's'} (such as AC-26-01) moved to the line of their heading`)
   if (invalidRefs > 0) await log($, `line check: ${invalidRefs} line number${invalidRefs === 1 ? '' : 's'} past the last line (${totalLines}) replaced with "L?"`)
   void Promise.resolve()
     .then(() => $.ui.toast(`${TITLE}: ${baseName(e.file_path)} ${fmt(before)} to ${fmt(after)} tokens`))

@@ -42,3 +42,4 @@ Modified by lxbachit03, 2026-12-12 (harness build 0.9.7): notes no longer talk a
 Modified by lxbachit03, 2026-12-12 (harness build 0.9.8): the helper that writes file notes is no longer given the person's request or the agent's words, only the file; the echo-cutting of 0.9.7 is removed.
 Modified by lxbachit03, 2026-12-12 (harness build 0.9.9): the helper's reply cap for file notes is roomier (words * 10 + 1500), and a reply that ends without its end mark is asked once more with twice the cap.
 Modified by lxbachit03, 2026-12-12 (harness build 0.9.10): a line number past the file's last line is replaced with "L?" in the notes.
+Modified by lxbachit03, 2026-12-12 (harness build 0.9.11): an id that starts exactly one markdown heading of a part (such as AC-26-01) is moved to that heading's line when the note cites a line that does not hold the id.
