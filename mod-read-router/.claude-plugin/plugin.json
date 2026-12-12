@@ -1,6 +1,6 @@
 {
   "name": "mod-read-router",
-  "version": "0.9.13",
+  "version": "0.9.14",
   "description": "Harness build: big connector results are summarised by Haiku (Sonnet as an option), raw saved to disk; big files outside the project only after /mod-read-router files on (from 10,000 tokens, set with /mod-read-router min). The hand-offs pane opens on /mod-read-router pane, or at each hand-off after /mod-read-router pane auto. Project files pass word for word unless /mod-read-router files project on (listed extensions only); guides and artifacts pass word for word. Based on usage-mods 0.1.0 by Nhật Anh AI (MIT)",
   "author": {
     "name": "Nhật Anh AI"

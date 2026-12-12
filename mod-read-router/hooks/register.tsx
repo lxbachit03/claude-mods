@@ -414,7 +414,40 @@ function moveHeadingIds(line: string, heads: Map<string, number[]>, byLine: Map<
   if (!refs.length || !ids.length) return line
   const bound = new Map<number, number>()
   const used = new Set<number>()
+  const edits: { s: number; e: number; text: string }[] = []
+  // 0.9.14: "AC-21-02 to AC-21-06 (L3822, L3856, L3909, L3943, L3972)": a list in order, one number per id of the
+  // run. When every id of the run starts one heading and the list is as long as the run, each number becomes the
+  // heading line of its id. These numbers and ids take no part in the binding below.
+  const skip = new Set<number>()
+  for (const m of line.matchAll(/\b([A-Za-z]{1,6}-\d+(?:-\d+)*)\s+(?:to|through|-|–)\s+([A-Za-z]{1,6}-\d+(?:-\d+)*)\b[^()\n]{0,20}\(([^)\n]*)\)/g)) {
+    const pa = (m[1] ?? '').toLowerCase().split('-')
+    const pb = (m[2] ?? '').toLowerCase().split('-')
+    const last = pa.length - 1
+    if (pa.length !== pb.length || pa.slice(0, last).join('-') !== pb.slice(0, last).join('-')) continue
+    const from = Number(pa[last])
+    const to = Number(pb[last])
+    if (!(to >= from && to - from <= 30)) continue
+    const width = (pa[last] ?? '').length
+    const heads2: (number[] | undefined)[] = []
+    for (let k = from; k <= to; k++) heads2.push(heads.get(`${pa.slice(0, last).join('-')}-${String(k).padStart(width, '0')}`))
+    if (heads2.some(h => h?.length !== 1)) continue
+    const start = (m.index ?? 0) + m[0].lastIndexOf('(')
+    const end = (m.index ?? 0) + m[0].length
+    const inList = refs.map((r, k) => ({ r, k })).filter(({ r }) => r.s >= start && r.e <= end)
+    if (inList.length !== heads2.length) continue
+    inList.forEach(({ r, k }, i) => {
+      used.add(k)
+      const h = (heads2[i] as number[])[0] as number
+      if (r.n === h) return
+      onMove()
+      edits.push({ s: r.s, e: r.e, text: `L${h}${r.end === undefined ? '' : `-${r.p}${h + Math.max(0, r.end - r.n)}`}` })
+    })
+    ids.forEach((id, i) => {
+      if (id.s >= (m.index ?? 0) && id.e <= end) skip.add(i)
+    })
+  }
   ids.forEach((id, i) => {
+    if (skip.has(i)) return
     const j = refs.findIndex((r, k) => !used.has(k) && r.e <= id.s && id.s - r.e <= 3 && /^[\s:*]*$/.test(line.slice(r.e, id.s)))
     if (j >= 0) {
       bound.set(i, j)
@@ -422,7 +455,7 @@ function moveHeadingIds(line: string, heads: Map<string, number[]>, byLine: Map<
     }
   })
   ids.forEach((id, i) => {
-    if (bound.has(i)) return
+    if (bound.has(i) || skip.has(i)) return
     const limit = ids[i + 1]?.s ?? line.length
     const j = refs.findIndex((r, k) => !used.has(k) && r.s >= id.e && r.s - id.e <= 40 && r.s < limit && !line.slice(id.e, r.s).includes(';'))
     if (j >= 0) {
@@ -437,7 +470,6 @@ function moveHeadingIds(line: string, heads: Map<string, number[]>, byLine: Map<
     const n = refs[j]?.n ?? 0
     sharedAt.set(n, (sharedAt.get(n) ?? new Set<string>()).add(key))
   }
-  const edits: { s: number; e: number; text: string }[] = []
   for (const [i, j] of bound) {
     const key = ids[i]?.key ?? ''
     const r = refs[j]
