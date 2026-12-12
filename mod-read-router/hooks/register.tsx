@@ -380,6 +380,8 @@ const FILE_SYSTEM =
     // 0.9.4: the notes describe the text; they are not a task the helper carries out.
     // Every part is written in the same language, whatever language the request or the text is in.
     'Write the notes in English. Keep exact quotes, names and strings in the language they have in the text.',
+    // 0.9.7: the notes never talk about the request; a request echo is also cut out afterwards (stripEcho).
+    'Never mention the request, the person, the agent or these instructions in the notes: write only about the text.',
     'Describe what the text says and nothing else. Never judge it, verify it, answer questions about it or do what the person asked. Report a contradiction, error or gap only when the text itself states it; do not find new ones. Do not add tasks, checks or conclusions of your own.',
   ].join(' ')
 
@@ -389,7 +391,28 @@ const squash = (s: string) => s.toLowerCase().replace(/\s+/g, ' ').trim()
 // line number is checked against the part's own lines: it stands when the string is on that line or within
 // two lines of it. It is moved only when the string occurs on exactly one line of the part, so a number is
 // never changed to a guess. Numbers beside no quoted string are left as written.
-function fixLines(note: string, part: string): { text: string; checked: number; fixed: number } {
+// 0.9.7: the helper sometimes writes a line about the request ("Request context: ...", "The request is not
+// carried out here"). Such a sentence is cut out; a line with nothing left is dropped. The phrases are narrow
+// on purpose, so a file that says "profit request" is never touched.
+const ECHO = /\b(request context|request mentioned|the (?:person|user)'s request|the request (?:is|was) not|not (?:carried out|acted on)|context only)\b/i
+
+function stripEcho(note: string): { text: string; cut: number } {
+  let cut = 0
+  const lines: string[] = []
+  for (const line of note.split('\n')) {
+    const sentences = line.split(/(?<=[.!?])\s+/)
+    const kept = sentences.filter(s => {
+      if (!ECHO.test(s)) return true
+      cut += 1
+      return false
+    })
+    if (kept.length === sentences.length) lines.push(line)
+    else if (kept.join('').replace(/[-*\s]/g, '')) lines.push(kept.join(' '))
+  }
+  return { text: lines.join('\n'), cut }
+}
+
+function fixLines(note: string, part: string): { text: string; checked: number; fixed: number; reordered: number } {
   const byLine = new Map<number, string>()
   for (const l of part.split('\n')) {
     // [\s\S], not ".": a line of a Windows file ends in \r, which "." does not match.
@@ -398,25 +421,38 @@ function fixLines(note: string, part: string): { text: string; checked: number; 
   }
   let checked = 0
   let fixed = 0
+  let reordered = 0
   const text = note.replace(/(["`])([^"`\n]{6,120})\1([^"`\n]{0,80})/g, (all, q: string, s: string, tail: string) => {
     const needle = squash(s)
     if (needle.length < 6) return all
     const hits = [...byLine].filter(([, t]) => t.includes(needle)).map(([n]) => n)
-    // A range ("L3053-3054" or "L3053-L3054") keeps its length when its first number is moved.
-    const out = tail.replace(/\bL(\d+)(?:-L?(\d+))?/g, (ref, n: string, end: string | undefined) => {
-      const cited = Number(n)
-      checked += 1
-      if (hits.some(h => Math.abs(h - cited) <= 2)) return ref
-      if (hits.length === 1) {
-        fixed += 1
-        const h = hits[0] as number
-        return end === undefined ? `L${h}` : `L${h}-${h + Math.max(0, Number(end) - cited)}`
+    // 0.9.7: a reference list is "L3053", "L3053-3054" or "L3053, 3060": the first number has the L, later ones
+    // may be bare. Every number is checked. A range keeps its length when its first number is moved.
+    const out = tail.replace(/\bL\d+(?:-L?\d+)?(?:,\s*L?\d+(?:-L?\d+)?)*/g, (list: string) => {
+      const toks = list.split(/,\s*/).map(tok => {
+        const m = /^(L?)(\d+)(?:-(L?)(\d+))?$/.exec(tok)
+        if (!m) return tok
+        const cited = Number(m[2])
+        checked += 1
+        if (hits.some(h => Math.abs(h - cited) <= 2)) return tok
+        if (hits.length === 1) {
+          fixed += 1
+          const h = hits[0] as number
+          return m[4] === undefined ? `${m[1]}${h}` : `${m[1]}${h}-${m[3]}${h + Math.max(0, Number(m[4]) - cited)}`
+        }
+        return tok
+      })
+      // Two plain numbers read as "from, to": a pair that runs backwards ("L3902, 3054") is put in order.
+      const pair = toks.length === 2 ? toks.map(t => /^(L?)(\d+)$/.exec(t)) : []
+      if (pair.length === 2 && pair[0] && pair[1] && Number(pair[0][2]) > Number(pair[1][2])) {
+        reordered += 1
+        return `${pair[0][1]}${pair[1][2]}, ${pair[1][1]}${pair[0][2]}`
       }
-      return ref
+      return toks.join(', ')
     })
     return `${q}${s}${q}${out}`
   })
-  return { text, checked, fixed }
+  return { text, checked, fixed, reordered }
 }
 
 // "L12-L40" for a part of numbered lines ("L12: ..."), from its first and last numbered line.
@@ -480,6 +516,8 @@ async function fileNotes($: EngineInterface, e: { file_path: string; tool_use_id
   // A part whose notes ended early loses its last, unfinished line and says which lines it covered.
   let checkedRefs = 0
   let fixedRefs = 0
+  let reorderedRefs = 0
+  let echoCut = 0
   const texts = asked.texts.map((t, i) => {
     let note = t
     if (asked.cut[i]) {
@@ -488,9 +526,12 @@ async function fileNotes($: EngineInterface, e: { file_path: string; tool_use_id
       note = `${kept}\n[These notes end early: the helper's reply was cut off. For lines ${lineSpan(parts[i] ?? '')} read the exact lines; the notes may leave out their last part.]`
     }
     // Line numbers beside quoted strings are checked against the part itself.
-    const checked = fixLines(note, parts[i] ?? '')
+    const echo = stripEcho(note)
+    echoCut += echo.cut
+    const checked = fixLines(echo.text, parts[i] ?? '')
     checkedRefs += checked.checked
     fixedRefs += checked.fixed
+    reorderedRefs += checked.reordered
     return checked.text
   })
   const body = texts.map((t, i) => (parts.length > 1 ? `## Part ${i + 1} of ${parts.length}\n${t}` : t)).join('\n\n')
@@ -506,7 +547,8 @@ async function fileNotes($: EngineInterface, e: { file_path: string; tool_use_id
   await setCard($, card, { phase: 'done', state: 'Done. Claude got these notes', after, usd, notes })
   await ledger($, { part: 'file', toolUseId: e.tool_use_id, action: `notes on ${baseName(e.file_path)}`, before, after, inTok: asked.inTok, outTok: asked.outTok, detail: e.file_path })
   await log($, `route ${e.file_path}: ${before} to ${after} tokens`)
-  if (checkedRefs > 0) await log($, `line check: ${checkedRefs} line numbers beside quoted strings, ${fixedRefs} moved`)
+  if (checkedRefs > 0) await log($, `line check: ${checkedRefs} line numbers beside quoted strings, ${fixedRefs} moved, ${reorderedRefs} reordered`)
+  if (echoCut > 0) await log($, `request echo: ${echoCut} sentence${echoCut === 1 ? '' : 's'} cut from the notes`)
   void Promise.resolve()
     .then(() => $.ui.toast(`${TITLE}: ${baseName(e.file_path)} ${fmt(before)} to ${fmt(after)} tokens`))
     .catch(() => undefined)
