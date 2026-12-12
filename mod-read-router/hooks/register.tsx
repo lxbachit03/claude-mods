@@ -1,4 +1,8 @@
-// Read Router, harness build 0.9.3 (based on usage-mods 0.1.0 by Nhật Anh AI, MIT).
+// Read Router, harness build 0.9.4 (based on usage-mods 0.1.0 by Nhật Anh AI, MIT).
+// 0.9.4: the helper's prompt for file notes treats the person's request as context only: the notes describe what
+// the text says and add no verification tasks or contradictions of the helper's own. Connector notes are unchanged.
+// Every part is written in English with exact quotes kept as they are. A line number beside a quoted string is
+// checked against the part's lines and moved when the string is on exactly one other line (log: "line check").
 // 0.9.3: the mascot moves while a helper writes notes (eyes scan, Claude bobs, the page's lines light up in
 // turn): a timer writes a picture number into the pane's state every 250 ms, so the movement is made of
 // redraws and does not need CSS animation in the SVG. The sliding bar of 0.9.2 on the card is gone.
@@ -367,7 +371,47 @@ async function askAll($: EngineInterface, card: Card, system: string, prompts: s
 }
 
 const FILE_SYSTEM =
-  'You write reading notes for another AI model. It will not see the file, only your notes. Be exact and short. Cite every place with the line numbers given at the start of each line (L12-L40). Plain text or simple bullets. No preamble, no closing remarks.'
+  [
+    'You write reading notes for another AI model. It will not see the file, only your notes. Be exact and short. Cite every place with the line numbers given at the start of each line (L12-L40). Plain text or simple bullets. No preamble, no closing remarks.',
+    // 0.9.4: the notes describe the text; they are not a task the helper carries out.
+    // Every part is written in the same language, whatever language the request or the text is in.
+    'Write the notes in English. Keep exact quotes, names and strings in the language they have in the text.',
+    'Describe what the text says and nothing else. Never judge it, verify it, answer questions about it or do what the person asked. Report a contradiction, error or gap only when the text itself states it; do not find new ones. Do not add tasks, checks or conclusions of your own.',
+  ].join(' ')
+
+const squash = (s: string) => s.toLowerCase().replace(/\s+/g, ' ').trim()
+
+// 0.9.4: the helper can misplace a line number. Next to each quoted string ("..." or `...`) of a note, a cited
+// line number is checked against the part's own lines: it stands when the string is on that line or within
+// two lines of it. It is moved only when the string occurs on exactly one line of the part, so a number is
+// never changed to a guess. Numbers beside no quoted string are left as written.
+function fixLines(note: string, part: string): { text: string; checked: number; fixed: number } {
+  const byLine = new Map<number, string>()
+  for (const l of part.split('\n')) {
+    // [\s\S], not ".": a line of a Windows file ends in \r, which "." does not match.
+    const m = /^L(\d+):\s?([\s\S]*)$/.exec(l)
+    if (m) byLine.set(Number(m[1]), squash(m[2] ?? ''))
+  }
+  let checked = 0
+  let fixed = 0
+  const text = note.replace(/(["`])([^"`\n]{6,120})\1([^"`\n]{0,80})/g, (all, q: string, s: string, tail: string) => {
+    const needle = squash(s)
+    if (needle.length < 6) return all
+    const hits = [...byLine].filter(([, t]) => t.includes(needle)).map(([n]) => n)
+    const out = tail.replace(/\bL(\d+)\b/g, (ref, n: string) => {
+      const cited = Number(n)
+      checked += 1
+      if (hits.some(h => Math.abs(h - cited) <= 2)) return ref
+      if (hits.length === 1) {
+        fixed += 1
+        return `L${hits[0]}`
+      }
+      return ref
+    })
+    return `${q}${s}${q}${out}`
+  })
+  return { text, checked, fixed }
+}
 
 // "L12-L40" for a part of numbered lines ("L12: ..."), from its first and last numbered line.
 function lineSpan(part: string): string {
@@ -380,10 +424,10 @@ function lineSpan(part: string): string {
 function filePrompt(path: string, part: string, i: number, of: number, words: number, task: { user: string; said: string }) {
   return [
     `File: ${path}. Part ${i + 1} of ${of}.`,
-    task.user ? `The person's request: ${task.user}` : '',
-    task.said ? `Why the agent is reading it (its words just before): ${task.said}` : '',
-    'Write notes that let the agent do this task without reading the file itself, and know exactly where to look for exact text.',
-    task.user ? 'Put first what the task needs, then still cover the whole part so nothing it might need is missing.' : '',
+    task.user ? `The person's request, for context only (do not carry it out, check it or answer it): ${task.user}` : '',
+    task.said ? `Why the agent is reading it (its words just before), for context only: ${task.said}` : '',
+    'Write neutral notes of what the text says, so the agent can decide what to read in full and know exactly where to look for exact text.',
+    task.user ? 'You may list first the parts the request is about, but still cover the whole part, and state only what the text states.' : '',
     'Cover the sections and where each starts, key facts, numbers, names, dates, decisions and conclusions. Quote short exact strings when they matter (ids, figures, error messages).',
     `At most ${words} words. Finish with the line ${END_MARK} so the agent knows the notes are complete.`,
     '<text>',
@@ -428,12 +472,20 @@ async function fileNotes($: EngineInterface, e: { file_path: string; tool_use_id
   const asked = await askAll($, card, FILE_SYSTEM, parts.map((p, i) => filePrompt(e.file_path, p, i, parts.length, words, task)), words * 6 + 800, signal, END_MARK)
   if (!asked) return null
   // A part whose notes ended early loses its last, unfinished line and says which lines it covered.
+  let checkedRefs = 0
+  let fixedRefs = 0
   const texts = asked.texts.map((t, i) => {
-    if (!asked.cut[i]) return t
-    const nl = t.lastIndexOf('\n')
-    const kept = nl > 0 ? t.slice(0, nl) : t
-    const span = lineSpan(parts[i] ?? '')
-    return `${kept}\n[These notes end early: the helper's reply was cut off. For lines ${span} read the exact lines; the notes may leave out their last part.]`
+    let note = t
+    if (asked.cut[i]) {
+      const nl = t.lastIndexOf('\n')
+      const kept = nl > 0 ? t.slice(0, nl) : t
+      note = `${kept}\n[These notes end early: the helper's reply was cut off. For lines ${lineSpan(parts[i] ?? '')} read the exact lines; the notes may leave out their last part.]`
+    }
+    // Line numbers beside quoted strings are checked against the part itself.
+    const checked = fixLines(note, parts[i] ?? '')
+    checkedRefs += checked.checked
+    fixedRefs += checked.fixed
+    return checked.text
   })
   const body = texts.map((t, i) => (parts.length > 1 ? `## Part ${i + 1} of ${parts.length}\n${t}` : t)).join('\n\n')
   const endLine = startLine + text.split('\n').length - 1
@@ -448,6 +500,7 @@ async function fileNotes($: EngineInterface, e: { file_path: string; tool_use_id
   await setCard($, card, { phase: 'done', state: 'Done. Claude got these notes', after, usd, notes })
   await ledger($, { part: 'file', toolUseId: e.tool_use_id, action: `notes on ${baseName(e.file_path)}`, before, after, inTok: asked.inTok, outTok: asked.outTok, detail: e.file_path })
   await log($, `route ${e.file_path}: ${before} to ${after} tokens`)
+  if (checkedRefs > 0) await log($, `line check: ${checkedRefs} line numbers beside quoted strings, ${fixedRefs} moved`)
   void Promise.resolve()
     .then(() => $.ui.toast(`${TITLE}: ${baseName(e.file_path)} ${fmt(before)} to ${fmt(after)} tokens`))
     .catch(() => undefined)

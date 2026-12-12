@@ -33,3 +33,5 @@ Modified by lxbachit03, 2026-12-12 (harness build 0.9.1): the hand-offs pane has
 Modified by lxbachit03, 2026-12-12 (harness build 0.9.2): a "New" tag on the newest card.
 
 Modified by lxbachit03, 2026-12-12 (harness build 0.9.3): the mascot moves while notes are written, by redrawing it from a timer.
+
+Modified by lxbachit03, 2026-12-12 (harness build 0.9.4): the helper's prompt for file notes treats the person's request as context only.
