@@ -1,7 +1,7 @@
 // Modified MIT-licensed code (see LICENSE). The "Sub-agent Router" pane: one card per subagent the mod looked at. It shows the task,
 // The judge's tier and confidence, the model the subagent ran on, the one it would have run on, and
-// the dollars saved once it ends. A card opens to the judge's whole answer and the run's facts
-// (time, models, tokens, prices); nothing is written to a detail file.
+// the dollars saved once it ends. A card opens to the judge's whole answer, the subagent's own
+// response and the run's facts (time, models, tokens, prices); nothing is written to a detail file.
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 import type { PickCard } from '../types'
@@ -251,6 +251,8 @@ export function registerPane(on: On) {
               <Text dimColor wrap="wrap">
                 {c.prompt || c.task}
               </Text>
+              {c.response ? <Text bold>Response</Text> : null}
+              {c.response ? <Text wrap="wrap">{c.response}</Text> : null}
               {c.facts && c.facts.length > 0 ? <Text bold>Run facts</Text> : null}
               {(c.facts ?? []).map((f, i) => (
                 <Text key={`f-${c.id}-${i}`} dimColor wrap="wrap">

@@ -582,6 +582,8 @@ export const register: Register = (on, options) => {
     const cardId = cardOf.get(e.agentId)
     if (cardId) {
       cardOf.delete(e.agentId)
+      // The subagent's own answer (0.6.0), for the card's "Response"; cut to 4,000 characters.
+      if (e.answer) await setCard($, cardId, { response: e.answer.length > 4000 ? `${e.answer.slice(0, 3999)}…` : e.answer }).catch(() => undefined)
       // A run with no ledger line (no judge answer) ends here; a priced one ends in writeLedger.
       if (!picks.has(e.agentId)) await setCard($, cardId, { phase: e.reason === 'answer' ? 'done' : 'failed' }).catch(() => undefined)
     }

@@ -32,6 +32,8 @@ export type PickCard = {
   costBefore?: number | null
   costAfter?: number | null
   saved?: number | null
+  /** The subagent's own final answer, cut to 4,000 characters, set when its run ends. */
+  response?: string
   /** The run's facts, one line each (time, models, tokens, prices), set when the run ends and shown in the card's details. */
   facts?: string[]
 }
