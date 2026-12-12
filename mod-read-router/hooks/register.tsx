@@ -278,6 +278,8 @@ async function newCard($: EngineInterface, c: Pick<Card, 'part' | 'label' | 'whe
   const card: Card = {
     id: `c${++cardN}`,
     session: sid,
+    // 0.9.6: the Nth note for this path in this chat; the pane shows "#N" when a path has more than one.
+    nth: cards.reduce((m, o) => (o.session === sid && o.part === c.part && o.where === c.where ? Math.max(m, o.nth ?? 1) : m), 0) + 1,
     helper: MODELS[helper].name,
     phase: 'working',
     state: reading(0, c.requests),
@@ -730,12 +732,15 @@ export const register: Register = (on, options) => {
         new Date(c.startedAt).toTimeString().slice(0, 5),
       ].join(' · ')
       const isOpen = openId === c.id
+      const repeat = list.some(o => o.id !== c.id && o.part === c.part && o.where === c.where)
+      const nth = repeat ? ` #${c.nth ?? 1}` : ''
       return (
         <Box key={`card-${c.id}`} flexDirection="column" width={width} marginBottom={1} borderStyle="round" borderColor={live ? TEAL : undefined} borderDimColor={!live} paddingX={1}>
           <Box flexDirection="row" justifyContent="space-between" width={cw}>
             <Text wrap="truncate-end">
               <Text bold color={TEAL}>{`${c.part === 'file' ? 'File' : 'Connector'}  `}</Text>
-              <Text bold>{clip(c.label, c.id === newId ? cw - 22 : cw - 16)}</Text>
+              <Text bold>{clip(c.label, (c.id === newId ? cw - 22 : cw - 16) - nth.length)}</Text>
+              {nth ? <Text bold color={TEAL}>{nth}</Text> : null}
               {c.id === newId ? <Text bold color={NEW_TAG}>{'  New'}</Text> : null}
             </Text>
             <Text bold color={color}>{mark}</Text>

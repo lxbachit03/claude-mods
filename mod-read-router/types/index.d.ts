@@ -5,6 +5,8 @@ export type Card = {
   id: string
   /** The chat it happened in. */
   session: string
+  /** The Nth note for the same path in this chat (1 for the first); absent on cards from before 0.9.6. */
+  nth?: number
   /** 'file' (a Read) or 'connector' (an mcp__ tool). */
   part: 'file' | 'connector'
   /** File name or tool name. */

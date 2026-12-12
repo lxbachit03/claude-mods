@@ -37,3 +37,4 @@ Modified by lxbachit03, 2026-12-12 (harness build 0.9.3): the mascot moves while
 Modified by lxbachit03, 2026-12-12 (harness build 0.9.4): the helper's prompt for file notes treats the person's request as context only; notes are written in English; line numbers beside quoted strings are checked.
 
 Modified by lxbachit03, 2026-12-12 (harness build 0.9.5): the line check keeps the length of a moved range.
+Modified by lxbachit03, 2026-12-12 (harness build 0.9.6): cards for the same path in one chat carry a number (#1, #2, ...) in the pane.
