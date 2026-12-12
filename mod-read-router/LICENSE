@@ -54,3 +54,4 @@ Modified by lxbachit03, 2026-12-12 (harness build 0.11.0): a script cuts the fil
 Modified by lxbachit03, 2026-12-12 (harness build 0.11.1): every helper summary is written in English, even when the file is not.
 Modified by lxbachit03, 2026-12-12 (harness build 0.11.2): short sections that are not in English are translated to English by the helper and marked "translated to English".
 Modified by lxbachit03, 2026-12-12 (harness build 0.11.3): a translation must keep one line for each line of the text or the text is copied; anchor-only lines are not sent to the helper.
+Modified by lxbachit03, 2026-12-12 (harness build 0.11.4): the helper also translates the heading of a summarized section; one non-English letter is enough for a short section to be translated.

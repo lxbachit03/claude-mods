@@ -1,4 +1,4 @@
-// Read Router, harness build 0.11.3 (based on usage-mods 0.1.0 by Nhật Anh AI, MIT).
+// Read Router, harness build 0.11.4 (based on usage-mods 0.1.0 by Nhật Anh AI, MIT).
 // 0.11.0: a script cuts the file into sections and writes the note; a short section is copied word for word, a long one shows its real line range and heading plus a helper summary; the helper never writes a line number. The line check (fixLines) is gone.
 // 0.9.5: the line check keeps the length of a range ("L3053-3054") when it moves the first number; 0.9.4 left the
 // old end and wrote "L3902-3054".
@@ -442,7 +442,7 @@ function isVerbatim(b: Block): boolean {
 // translated by the helper, line by line, with ids, numbers, links, code and quoted strings kept.
 const NON_EN_RE = /[\u00C0-\u024F\u1E00-\u1EFF\u0E00-\u0E7F\u3040-\u9FFF\uAC00-\uD7AF\u0400-\u04FF]/g
 function needsTranslation(b: Block): boolean {
-  return (b.lines.join('\n').match(NON_EN_RE)?.length ?? 0) >= 2
+  return (b.lines.join('\n').match(NON_EN_RE)?.length ?? 0) >= 1
 }
 
 // 0.11.3: a line holding only an anchor tag (<a id="ac-01-02"></a>) carries no text; it is not sent to the helper.
@@ -469,8 +469,11 @@ function renderNote(blocks: Block[], got: Map<number, string>): string {
     const answer = got.get(idx)
     if (answer !== undefined && !isVerbatim(b)) {
       flush()
-      const head = HEAD_RE.test(b.lines[0] ?? '') ? ` ${b.lines[0]}` : ''
-      out.push(`${span(b.s, b.e)}${head}`, `  (summary) ${answer.replace(/\s+/g, ' ')}`)
+      // 0.11.4: the helper translates a heading that is not in English and starts its answer with it.
+      const hm = /^Heading:[ \t]*(#[^\n]*)\n?/.exec(answer)
+      const body = hm ? answer.slice(hm[0].length) : answer
+      const head = hm ? ` ${(hm[1] ?? '').trim()}` : HEAD_RE.test(b.lines[0] ?? '') ? ` ${b.lines[0]}` : ''
+      out.push(`${span(b.s, b.e)}${head}`, `  (summary) ${body.replace(/\s+/g, ' ').trim()}`)
       continue
     }
     if (answer !== undefined && isVerbatim(b) && needsTranslation(b) && translationOk(b, answer)) {
@@ -515,7 +518,7 @@ function filePrompt(path: string, part: string, i: number, of: number, title: st
   return [
     `File: ${path}. Part ${i + 1} of ${of}.${title ? ` The file's title is: ${title}` : ''}`,
     'Each block below is one section of the file, its heading line first. A block is marked "=== B<number> summarize ===" or "=== B<number> translate ===".',
-    'For a summarize block write a summary of at most 50 words (90 words for a block of over 3000 characters). Keep the ids (such as AC-26-01), names, numbers, dates, decisions and conclusions the text states, and say what kinds of detail the section holds (tables, examples, lists).',
+    'For a summarize block whose first line (the heading) is not in English, begin the answer with a line "Heading: " followed by that heading translated to English, keeping its # marks, bold marks and ids; then write the summary on the next lines. For a summarize block write a summary of at most 50 words (90 words for a block of over 3000 characters). Keep the ids (such as AC-26-01), names, numbers, dates, decisions and conclusions the text states, and say what kinds of detail the section holds (tables, examples, lists).',
     'For a translate block translate the text line by line into English: the answer must have exactly one translated line for each non-empty line of the text, in the same order, with the same markdown (#, -, |, numbering), links, code, ids, numbers and quoted strings. Never merge lines, never shorten, never summarize and never add anything. Translate close to the meaning of each sentence and in its context: use the title of the file and the heading of the section to choose the right sense of a word, use the usual English term of the field (software, trading, finance, KYC and the like), and translate the same term the same way in every block. Do not paraphrase, soften or strengthen the statement, and keep a word you cannot translate with certainty as it is, in quotes.',
     'Write every answer in English, whatever the language of the text. Put each answer under its own line "=== B<number> ===". Do not write line numbers. If a summarize block holds nothing worth keeping, write "-".',
     `Write only the answers. Finish with the line ${END_MARK} so the agent knows the notes are complete.`,
