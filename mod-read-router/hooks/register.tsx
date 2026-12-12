@@ -1,4 +1,6 @@
-// Read Router, harness build 0.7.0 (based on usage-mods 0.1.0 by Nhật Anh AI, MIT).
+// Read Router, harness build 0.8.0 (based on usage-mods 0.1.0 by Nhật Anh AI, MIT).
+// 0.8.0: file notes end with a mark so a reply cut off by the helper's token cap is found, trimmed and
+// flagged with its line range; the cap is roomier; the token estimate counts accented text at 2 characters.
 // 0.7.0: /mod-read-router pane off also closes the open pane; pane manual leaves it open.
 // 0.5.0: /mod-read-router files project on lets big project files with a listed extension get notes
 // (default .md .txt .html .csv .log; /mod-read-router ext add|remove|default); off by default.
@@ -85,7 +87,13 @@ let cardN = 0
 
 // ---------- small helpers ----------
 
-const tokens = (text: string) => Math.ceil(text.length / 4)
+// An estimate, not a count: 4 characters a token for ASCII, 2 for the rest (Vietnamese, accented
+// text), which the plain length / 4 of 0.7.0 under-counted by a wide margin.
+const tokens = (text: string) => {
+  let wide = 0
+  for (let i = 0; i < text.length; i++) if (text.charCodeAt(i) > 127) wide += 1
+  return Math.ceil((text.length - wide) / 4 + wide / 2)
+}
 const fmt = (n: number) => (n >= 10_000 ? `${Math.round(n / 1000)}k` : n.toLocaleString('en-US'))
 const baseName = (p: string) => p.split(/[\\/]/).pop() ?? p
 const norm = (p: string) => p.replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase()
@@ -262,7 +270,11 @@ const reading = (done: number, of: number) => (of > 1 ? `${MODELS[helper].name} 
 
 // ---------- the helper ----------
 
-type Asked = { texts: string[]; inTok: number; outTok: number } | null
+// cut[i] is true when a part's notes lack the end mark: the helper's reply was cut off (0.8.0).
+type Asked = { texts: string[]; cut: boolean[]; inTok: number; outTok: number } | null
+
+// The last line the helper writes in file notes. A reply without it ended early.
+const END_MARK = '[end of notes]'
 
 // Splits on line ends, each part under CHUNK_CHARS. Returns null when the input is too big to send whole.
 function chunks(numbered: string): string[] | null {
@@ -281,7 +293,7 @@ function chunks(numbered: string): string[] | null {
   return out.length > MAX_CHUNKS ? null : out
 }
 
-async function askAll($: EngineInterface, card: Card, system: string, prompts: string[], maxTokens: number, signal: AbortSignal): Promise<Asked> {
+async function askAll($: EngineInterface, card: Card, system: string, prompts: string[], maxTokens: number, signal: AbortSignal, endMark?: string): Promise<Asked> {
   let done = 0
   const answers = await Promise.all(
     prompts.map(prompt =>
@@ -297,7 +309,8 @@ async function askAll($: EngineInterface, card: Card, system: string, prompts: s
   let inTok = 0
   let outTok = 0
   const texts: string[] = []
-  for (const r of answers) {
+  const cut: boolean[] = []
+  for (const [i, r] of answers.entries()) {
     inTok += r.usage.input_tokens + r.usage.cache_read_input_tokens + r.usage.cache_creation_input_tokens
     outTok += r.usage.output_tokens
     if (!r.isAnswered || !r.text.trim()) {
@@ -305,13 +318,31 @@ async function askAll($: EngineInterface, card: Card, system: string, prompts: s
       await log($, `helper failed: ${r.isAnswered ? 'empty reply' : r.reason}`)
       return null
     }
-    texts.push(r.text.trim().replace(/\s*[—–]\s*/g, ', '))
+    let t = r.text.trim().replace(/\s*[—–]\s*/g, ', ')
+    let early = false
+    if (endMark) {
+      if (t.endsWith(endMark)) t = t.slice(0, -endMark.length).trimEnd()
+      else {
+        early = true
+        await log($, `helper notes cut: part ${i + 1} of ${answers.length}, ${r.usage.output_tokens} output tokens, cap ${maxTokens}`)
+      }
+    }
+    texts.push(t)
+    cut.push(early)
   }
-  return { texts, inTok, outTok }
+  return { texts, cut, inTok, outTok }
 }
 
 const FILE_SYSTEM =
   'You write reading notes for another AI model. It will not see the file, only your notes. Be exact and short. Cite every place with the line numbers given at the start of each line (L12-L40). Plain text or simple bullets. No preamble, no closing remarks.'
+
+// "L12-L40" for a part of numbered lines ("L12: ..."), from its first and last numbered line.
+function lineSpan(part: string): string {
+  const lines = part.split('\n')
+  const first = lines.find(l => /^L\d+:/.test(l))?.match(/^L(\d+):/)?.[1]
+  const last = [...lines].reverse().find(l => /^L\d+:/.test(l))?.match(/^L(\d+):/)?.[1]
+  return first && last ? `L${first}-L${last}` : 'this part'
+}
 
 function filePrompt(path: string, part: string, i: number, of: number, words: number, task: { user: string; said: string }) {
   return [
@@ -321,7 +352,7 @@ function filePrompt(path: string, part: string, i: number, of: number, words: nu
     'Write notes that let the agent do this task without reading the file itself, and know exactly where to look for exact text.',
     task.user ? 'Put first what the task needs, then still cover the whole part so nothing it might need is missing.' : '',
     'Cover the sections and where each starts, key facts, numbers, names, dates, decisions and conclusions. Quote short exact strings when they matter (ids, figures, error messages).',
-    `At most ${words} words.`,
+    `At most ${words} words. Finish with the line ${END_MARK} so the agent knows the notes are complete.`,
     '<text>',
     part,
     '</text>',
@@ -360,9 +391,18 @@ async function fileNotes($: EngineInterface, e: { file_path: string; tool_use_id
   const card = await newCard($, { part: 'file', label: baseName(e.file_path), where: e.file_path, before, requests: parts.length })
   const task = await purpose($, e.agentId)
   const words = Math.max(150, Math.min(700, Math.round(1600 / parts.length)))
-  const asked = await askAll($, card, FILE_SYSTEM, parts.map((p, i) => filePrompt(e.file_path, p, i, parts.length, words, task)), words * 2 + 300, signal)
+  // 0.8.0: a roomier cap (0.7.0 had words * 2 + 300, too tight for Vietnamese and for line numbers).
+  const asked = await askAll($, card, FILE_SYSTEM, parts.map((p, i) => filePrompt(e.file_path, p, i, parts.length, words, task)), words * 6 + 800, signal, END_MARK)
   if (!asked) return null
-  const body = asked.texts.map((t, i) => (parts.length > 1 ? `## Part ${i + 1} of ${parts.length}\n${t}` : t)).join('\n\n')
+  // A part whose notes ended early loses its last, unfinished line and says which lines it covered.
+  const texts = asked.texts.map((t, i) => {
+    if (!asked.cut[i]) return t
+    const nl = t.lastIndexOf('\n')
+    const kept = nl > 0 ? t.slice(0, nl) : t
+    const span = lineSpan(parts[i] ?? '')
+    return `${kept}\n[These notes end early: the helper's reply was cut off. For lines ${span} read the exact lines; the notes may leave out their last part.]`
+  })
+  const body = texts.map((t, i) => (parts.length > 1 ? `## Part ${i + 1} of ${parts.length}\n${t}` : t)).join('\n\n')
   const endLine = startLine + text.split('\n').length - 1
   const cover = `lines ${startLine}-${endLine} of ${totalLines}`
   const notes = frame(e.file_path, body, MODELS[helper].name, cover)
@@ -699,7 +739,7 @@ export const register: Register = (on, options) => {
       await $.store.set('minTokens', n)
       minFromCommand = true
       minTokens = n
-      return { text: `${TITLE}: files over about ${fmt(n)} tokens (about ${fmt(n * 4)} characters) get notes, in every chat. This applies only while file notes are on${filesOn ? '' : ' (they are off: /mod-read-router files on)'}.` }
+      return { text: `${TITLE}: files over about ${fmt(n)} tokens (about ${fmt(n * 4)} characters of plain ASCII text, fewer for accented text) get notes, in every chat. This applies only while file notes are on${filesOn ? '' : ' (they are off: /mod-read-router files on)'}.` }
     }
     if (arg === 'full') {
       fullNext.add(sid)
