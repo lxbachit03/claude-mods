@@ -1,4 +1,6 @@
-// Read Router, harness build 0.9.0 (based on usage-mods 0.1.0 by Nhật Anh AI, MIT).
+// Read Router, harness build 0.9.2 (based on usage-mods 0.1.0 by Nhật Anh AI, MIT).
+// 0.9.2: a card whose notes are being written shows a sliding bar (desktop, editor, mobile); the newest card
+// that did not fail carries a "New" tag, which moves to the next card when one is made.
 // 0.9.0: the pane shows three tiles for this chat: notes made, tokens saved (estimate), helper cost (estimate).
 // 0.9.1: the pane's mascot is a pixel Claude in a blue cap reading a page (hooks/mascot.ts); the text face stays
 // in the terminal.
@@ -20,7 +22,7 @@
 import type { EngineInterface, Register, SessionMessage } from 'claude-code'
 
 import type { Card } from '../types'
-import { readerSvg } from './mascot'
+import { readerSvg, readingBarSvg } from './mascot'
 
 const NAME = 'mod-read-router'
 const TITLE = 'Read Router'
@@ -64,6 +66,7 @@ const CODE_EXT = new Set(['ts', 'tsx', 'js', 'jsx', 'mjs', 'cjs', 'mts', 'cts', 
 const TEAL = '#139c8a'
 const GOOD = '#22a55b'
 const BAD = '#e5484d'
+const NEW_TAG = '#d97757'
 
 // Module variables reset on a reload; cards live in $.state.
 let home = ''
@@ -629,6 +632,8 @@ export const register: Register = (on, options) => {
       { label: 'Helper cost', value: money(usd ?? 0) },
     ]
     const tileW = Math.floor((width - (tiles.length - 1)) / tiles.length)
+    // 0.9.2: the newest card that did not fail carries a "New" tag; the tag moves on at the next card.
+    const newId = list.find(c => c.phase !== 'failed')?.id ?? ''
 
     const card = (c: Card) => {
       const live = c.phase === 'working'
@@ -646,7 +651,8 @@ export const register: Register = (on, options) => {
           <Box flexDirection="row" justifyContent="space-between" width={cw}>
             <Text wrap="truncate-end">
               <Text bold color={TEAL}>{`${c.part === 'file' ? 'File' : 'Connector'}  `}</Text>
-              <Text bold>{clip(c.label, cw - 16)}</Text>
+              <Text bold>{clip(c.label, c.id === newId ? cw - 22 : cw - 16)}</Text>
+              {c.id === newId ? <Text bold color={NEW_TAG}>{'  New'}</Text> : null}
             </Text>
             <Text bold color={color}>{mark}</Text>
           </Box>
@@ -655,6 +661,11 @@ export const register: Register = (on, options) => {
           <Text bold={live} color={color} wrap="truncate-end">
             {c.phase === 'working' ? c.state : `${c.state} (${secs}s)`}
           </Text>
+          {live && Svg ? (
+            <Box key={`bar-${c.id}`} flexShrink={0}>
+              <Svg source={readingBarSvg()} alt="Notes are being written" width={240} height={15} />
+            </Box>
+          ) : null}
           {c.full ? <Text dimColor wrap="truncate-middle">{`Full result: ${c.full}`}</Text> : null}
           {c.notes ? (
             <Button key={`notes-${c.id}`} plain dimColor onPress={noop}>

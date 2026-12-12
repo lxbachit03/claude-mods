@@ -70,6 +70,24 @@ const ANIMATED = [
 const cache = new Map<string, string>()
 
 /**
+ * A thin bar for a card whose notes are being written: a teal block slides to and fro along a
+ * grey track. It stands still where the person asked for reduced motion.
+ */
+export function readingBarSvg(width = 240, height = 15): string {
+  const key = `bar:${width}:${height}`
+  const hit = cache.get(key)
+  if (hit) return hit
+  const css = [
+    '.run{animation:run 1.1s ease-in-out infinite alternate}',
+    '@keyframes run{from{transform:translateX(0)}to{transform:translateX(34px)}}',
+    '@media (prefers-reduced-motion: reduce){.run{animation:none;transform:translateX(17px)}}',
+  ].join('')
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 3" width="${width}" height="${height}" shape-rendering="crispEdges"><style>${css}</style><rect x="0" y="1" width="48" height="1" fill="${LINE_OFF}" opacity=".45"/><g class="run"><rect x="0" y="0" width="14" height="3" fill="${LINE_ON}"/></g></svg>`
+  cache.set(key, svg)
+  return svg
+}
+
+/**
  * The reader. `working` adds the scanning eyes and the lines lighting in turn; standing still,
  * the lines stay grey.
  */
