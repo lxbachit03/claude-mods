@@ -1,4 +1,4 @@
-// Read Router, harness build 0.11.5 (based on usage-mods 0.1.0 by Nhật Anh AI, MIT).
+// Read Router, harness build 0.12.0 (based on usage-mods 0.1.0 by Nhật Anh AI, MIT).
 // 0.11.0: a script cuts the file into sections and writes the note; a short section is copied word for word, a long one shows its real line range and heading plus a helper summary; the helper never writes a line number. The line check (fixLines) is gone.
 // 0.9.5: the line check keeps the length of a range ("L3053-3054") when it moves the first number; 0.9.4 left the
 // old end and wrote "L3902-3054".
@@ -57,6 +57,11 @@ const FILE_MIN_TOKENS = 10_000
 const MIN_LOW = 0
 const MIN_HIGH = 1_000_000
 let maxTokens = 0 // 0 = no ceiling
+// 0.12.0: words in the summary of one long section; set with /mod-read-router words <n>.
+const WORDS_DEFAULT = 50
+const WORDS_MIN = 10
+const WORDS_MAX = 400
+let sumWords = WORDS_DEFAULT
 // A connector result over this many characters (about 4,000 tokens) goes to the helper.
 const CONNECTOR_MIN_CHARS = 16_000
 // A ranged Read shorter than this stays exact text, so Edit still works.
@@ -409,8 +414,6 @@ const SHORT_CHARS = 600
 // A copied section longer than SHOW_MAX lines shows its first SHOW_KEEP lines and names the lines left out.
 const SHOW_MAX = 60
 const SHOW_KEEP = 40
-// A summary longer than this many words is cut.
-const SUM_WORDS = 130
 
 function blocksOf(text: string, startLine: number): Block[] {
   const lines = text.split('\n')
@@ -477,7 +480,9 @@ function renderNote(blocks: Block[], got: Map<number, string>): string {
       const sm = /^Summary:[ \t]*/m.exec(answer)
       const rest = sm ? answer.slice(sm.index + sm[0].length) : hm ? answer.replace(hm[0], '') : answer
       const words = rest.replace(/\s+/g, ' ').trim().split(' ')
-      const body = words.length > SUM_WORDS ? `${words.slice(0, SUM_WORDS).join(' ')} [summary cut]` : words.join(' ')
+      // A summary over 2.6 times the asked length is cut.
+      const cap = Math.round(sumWords * 2.6)
+      const body = words.length > cap ? `${words.slice(0, cap).join(' ')} [summary cut]` : words.join(' ')
       const head = hm ? ` ${(hm[1] ?? '').trim()}` : HEAD_RE.test(b.lines[0] ?? '') ? ` ${b.lines[0]}` : ''
       out.push(`${span(b.s, b.e)}${head}`, `  (summary) ${body}`)
       continue
@@ -524,7 +529,7 @@ function filePrompt(path: string, part: string, i: number, of: number, title: st
   return [
     `File: ${path}. Part ${i + 1} of ${of}.${title ? ` The file's title is: ${title}` : ''}`,
     'Each block below is one section of the file, its heading line first. A block is marked "=== B<number> summarize ===" or "=== B<number> translate ===".',
-    'For a summarize block write exactly two parts. First a line "Heading: " with the first line of the block (its heading) in English: translate it if it is not English, keeping its # marks, bold marks and ids, or copy it unchanged if it is already English. Then a line "Summary: " with a summary of at most 50 words (90 words for a block of over 3000 characters). The summary is not a translation and not a copy of the text: it must be much shorter than the block. Do not repeat the heading and do not copy tables, quotes or lists. Keep the ids (such as AC-26-01), names, numbers, dates, decisions and conclusions the text states, and say what kinds of detail the section holds (tables, examples, lists).',
+    'For a summarize block write exactly two parts. First a line "Heading: " with the first line of the block (its heading) in English: translate it if it is not English, keeping its # marks, bold marks and ids, or copy it unchanged if it is already English. Then a line "Summary: " with a summary of at most ' + sumWords + ' words (' + Math.round(sumWords * 1.8) + ' words for a block of over 3000 characters). The summary is not a translation and not a copy of the text: it must be much shorter than the block. Do not repeat the heading and do not copy tables, quotes or lists. Keep the ids (such as AC-26-01), names, numbers, dates, decisions and conclusions the text states, and say what kinds of detail the section holds (tables, examples, lists).',
     'For a translate block translate the text line by line into English: the answer must have exactly one translated line for each non-empty line of the text, in the same order, with the same markdown (#, -, |, numbering), links, code, ids, numbers and quoted strings. Never merge lines, never shorten, never summarize and never add anything. Translate close to the meaning of each sentence and in its context: use the title of the file and the heading of the section to choose the right sense of a word, use the usual English term of the field (software, trading, finance, KYC and the like), and translate the same term the same way in every block. Do not paraphrase, soften or strengthen the statement, and keep a word you cannot translate with certainty as it is, in quotes.',
     'Write every answer in English, whatever the language of the text. Put each answer under its own line "=== B<number> ===". Do not write line numbers. If a summarize block holds nothing worth keeping, write "-".',
     `Write only the answers. Finish with the line ${END_MARK} so the agent knows the notes are complete.`,
@@ -693,14 +698,16 @@ export const register: Register = (on, options) => {
     minTokens = minFromCommand ? (savedMin as number) : minFromOptions
     const savedMax = await $.store.get('maxTokens')
     maxTokens = typeof savedMax === 'number' && savedMax > 0 && savedMax <= MIN_HIGH ? savedMax : 0
+    const savedWords = await $.store.get('sumWords')
+    sumWords = typeof savedWords === 'number' && savedWords >= WORDS_MIN && savedWords <= WORDS_MAX ? savedWords : WORDS_DEFAULT
     void prune($)
     const saved = await $.store.get('helper')
     if (saved === 'haiku' || saved === 'sonnet') helper = saved
     await loadCards($)
     await $.command.register({
       name: 'mod-read-router',
-      description: 'Read Router (harness build). No argument: what it did. files on / files off: notes for big files outside the project. min <tokens> / min default: the file size that gets notes. max <tokens> / max off: a ceiling, files that size or larger are read whole. full: next big read whole. off / on: this chat. off everywhere / on everywhere. haiku / sonnet. pane: open it; pane auto (or pane on) / pane manual: open it at each hand-off or only on request; pane off: pane manual, and close it. files project on / off: notes for big project files with a listed extension. ext / ext add / ext remove / ext default: that list',
-      argumentHint: '[files on | files off | min <tokens> | min default | max <tokens> | max off | full | off | on | off everywhere | on everywhere | haiku | sonnet | pane | pane auto | pane manual | pane off | files project on | files project off | ext | ext add <.ext …> | ext remove <.ext …> | ext default]',
+      description: 'Read Router (harness build). No argument: what it did. files on / files off: notes for big files outside the project. min <tokens> / min default: the file size that gets notes. max <tokens> / max off: a ceiling, files that size or larger are read whole. words <n> / words default: how many words the summary of a long section has (default 50). full: next big read whole. off / on: this chat. off everywhere / on everywhere. haiku / sonnet. pane: open it; pane auto (or pane on) / pane manual: open it at each hand-off or only on request; pane off: pane manual, and close it. files project on / off: notes for big project files with a listed extension. ext / ext add / ext remove / ext default: that list',
+      argumentHint: '[files on | files off | min <tokens> | min default | max <tokens> | max off | words <n> | words default | full | off | on | off everywhere | on everywhere | haiku | sonnet | pane | pane auto | pane manual | pane off | files project on | files project off | ext | ext add <.ext …> | ext remove <.ext …> | ext default]',
       immediate: true,
     })
     return next(e)
@@ -980,6 +987,21 @@ export const register: Register = (on, options) => {
       maxTokens = n
       return { text: `${TITLE}: a file of about ${fmt(n)} tokens or more is read whole. Notes are written only for files from ${fmt(minTokens)} tokens up to under ${fmt(n)}${n <= minTokens ? ' (the ceiling is not above the floor, so nothing gets notes: raise max or lower min)' : ''}, in every chat. This applies only while file notes are on${filesOn ? '' : ' (they are off: /mod-read-router files on)'}.` }
     }
+    if (arg === 'words' || arg.startsWith('words ')) {
+      const v = arg.slice(5).trim()
+      if (v === 'default') {
+        await $.store.delete('sumWords')
+        sumWords = WORDS_DEFAULT
+        return { text: `${TITLE}: the summary of a long section has about ${sumWords} words (the default), ${Math.round(sumWords * 1.8)} for a section over 3,000 characters. A new note uses this.` }
+      }
+      const n = /^\d+$/.test(v) ? Number(v) : NaN
+      if (!Number.isFinite(n) || n < WORDS_MIN || n > WORDS_MAX) {
+        return { text: `${TITLE}: give a word count from ${WORDS_MIN} to ${WORDS_MAX}, for example /mod-read-router words 100, or /mod-read-router words default (${WORDS_DEFAULT}). Now: ${sumWords}.` }
+      }
+      await $.store.set('sumWords', n)
+      sumWords = n
+      return { text: `${TITLE}: the summary of a long section has about ${n} words (${Math.round(n * 1.8)} for a section over 3,000 characters), cut at ${Math.round(n * 2.6)}. More words keep more detail and make the note longer. A new note uses this, in every chat.` }
+    }
     if (arg === 'full') {
       fullNext.add(sid)
       return { text: `${TITLE}: the next big read in this chat comes through whole, once.` }
@@ -1024,10 +1046,11 @@ export const register: Register = (on, options) => {
         `${TITLE} is ${(await isOn($)) ? 'on' : 'off'} in this chat. Helper: ${MODELS[helper].name}.`,
         mine.length ? `This chat: ${mine.length} hand-off${mine.length === 1 ? '' : 's'}, ${fmt(before)} to ${fmt(after)} tokens (estimates).` : 'This chat: nothing handed off yet.',
         `Connector results over about ${fmt(CONNECTOR_MIN_CHARS / 4)} tokens go to the helper (guides and artifacts pass whole). File notes: ${filesOn ? 'on' : 'off'}; when on, for files over about ${fmt(minTokens)} tokens (${minFromCommand ? 'set with /mod-read-router min' : 'default'}) outside ${projectDir || 'the project'}. A Read the engine cut short passes whole. Skills, AGENTS.md, CLAUDE.md, memory, settings, .claude/, .agents/ and docs-harness/ (outside tickets/) always pass word for word.`,
+        `Summary length: about ${sumWords} words per long section (set with /mod-read-router words).`,
         `Ceiling: ${maxTokens > 0 ? `files of about ${fmt(maxTokens)} tokens or more are read whole (set with /mod-read-router max)` : 'none'}.`,
         `Project files: ${projectOn ? `on for ${listExts()} over about ${fmt(minTokens)} tokens` : 'off, read word for word'}.`,
         `Pane: ${paneAuto ? (hiddenIn.has(sid) ? 'auto, closed in this chat' : 'auto, opens at each hand-off') : 'manual, opens on /mod-read-router pane'}.`,
-        'Type /mod-read-router files on, files off, files project on, files project off, ext, ext add, ext remove, ext default, min <tokens>, min default, max <tokens>, max off, full, off, on, off everywhere, on everywhere, haiku, sonnet, pane, pane auto, pane manual or pane off.',
+        'Type /mod-read-router files on, files off, files project on, files project off, ext, ext add, ext remove, ext default, min <tokens>, min default, max <tokens>, max off, words <n>, words default, full, off, on, off everywhere, on everywhere, haiku, sonnet, pane, pane auto, pane manual or pane off.',
       ].join('\n'),
     }
   })

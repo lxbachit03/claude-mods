@@ -56,3 +56,4 @@ Modified by lxbachit03, 2026-12-12 (harness build 0.11.2): short sections that a
 Modified by lxbachit03, 2026-12-12 (harness build 0.11.3): a translation must keep one line for each line of the text or the text is copied; anchor-only lines are not sent to the helper.
 Modified by lxbachit03, 2026-12-12 (harness build 0.11.4): the helper also translates the heading of a summarized section; one non-English letter is enough for a short section to be translated.
 Modified by lxbachit03, 2026-12-12 (harness build 0.11.5): the helper answers a section with "Heading:" and "Summary:" lines; a summary is cut at 130 words.
+Modified by lxbachit03, 2026-12-12 (harness build 0.12.0): /mod-read-router words <n> sets the length of the summary of a long section (default 50 words).
