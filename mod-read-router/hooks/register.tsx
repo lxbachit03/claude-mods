@@ -404,6 +404,57 @@ const squash = (s: string) => s.toLowerCase().replace(/\s+/g, ' ').trim()
 // (a cited line that does mention the id stays: it is a mention, not a start).
 const ID_RE = /\b[A-Za-z]{1,6}-\d+(?:-\d+)*\b/g
 
+// 0.9.13: a note line can bind an id to a line number in either order ("AC-26-01 at L4783", "L4783 AC-26-01 Title",
+// "AC-26-01: L4783"). A number right before an id (up to 3 characters between) belongs to that id; otherwise the first
+// number after it, before the next id or ";", within 40 characters. Each number binds to one id. Two or more different
+// ids cited at one line cannot all start there, so the "that line mentions the id" exemption is off for them.
+function moveHeadingIds(line: string, heads: Map<string, number[]>, byLine: Map<number, string>, onMove: () => void): string {
+  const refs = [...line.matchAll(/\bL(\d+)(?:-(L?)(\d+))?\b/g)].map(m => ({ s: m.index ?? 0, e: (m.index ?? 0) + m[0].length, n: Number(m[1]), p: m[2] ?? '', end: m[3] === undefined ? undefined : Number(m[3]) }))
+  const ids = [...line.matchAll(ID_RE)].map(m => ({ s: m.index ?? 0, e: (m.index ?? 0) + m[0].length, key: m[0].toLowerCase() }))
+  if (!refs.length || !ids.length) return line
+  const bound = new Map<number, number>()
+  const used = new Set<number>()
+  ids.forEach((id, i) => {
+    const j = refs.findIndex((r, k) => !used.has(k) && r.e <= id.s && id.s - r.e <= 3 && /^[\s:*]*$/.test(line.slice(r.e, id.s)))
+    if (j >= 0) {
+      bound.set(i, j)
+      used.add(j)
+    }
+  })
+  ids.forEach((id, i) => {
+    if (bound.has(i)) return
+    const limit = ids[i + 1]?.s ?? line.length
+    const j = refs.findIndex((r, k) => !used.has(k) && r.s >= id.e && r.s - id.e <= 40 && r.s < limit && !line.slice(id.e, r.s).includes(';'))
+    if (j >= 0) {
+      bound.set(i, j)
+      used.add(j)
+    }
+  })
+  const sharedAt = new Map<number, Set<string>>()
+  for (const [i, j] of bound) {
+    const key = ids[i]?.key ?? ''
+    if (heads.get(key)?.length !== 1) continue
+    const n = refs[j]?.n ?? 0
+    sharedAt.set(n, (sharedAt.get(n) ?? new Set<string>()).add(key))
+  }
+  const edits: { s: number; e: number; text: string }[] = []
+  for (const [i, j] of bound) {
+    const key = ids[i]?.key ?? ''
+    const r = refs[j]
+    const at = heads.get(key)
+    if (!r || !at || at.length !== 1) continue
+    const h = at[0] as number
+    if (r.n === h) continue
+    const shared = (sharedAt.get(r.n)?.size ?? 0) > 1
+    if (!shared && (byLine.get(r.n) ?? '').includes(key)) continue
+    onMove()
+    edits.push({ s: r.s, e: r.e, text: `L${h}${r.end === undefined ? '' : `-${r.p}${h + Math.max(0, r.end - r.n)}`}` })
+  }
+  let out = line
+  for (const ed of edits.sort((x, y) => y.s - x.s)) out = out.slice(0, ed.s) + ed.text + out.slice(ed.e)
+  return out
+}
+
 function fixLines(note: string, part: string, maxLine: number): { text: string; checked: number; fixed: number; reordered: number; invalid: number; headed: number } {
   const byLine = new Map<number, string>()
   const heads = new Map<string, number[]>()
@@ -418,30 +469,10 @@ function fixLines(note: string, part: string, maxLine: number): { text: string; 
     }
   }
   let headed = 0
-  const REF_RE = /\b([A-Za-z]{1,6}-\d+(?:-\d+)*)\b([^;\n]{0,40}?)\bL(\d+)(?:-(L?)(\d+))?\b/g
-  // 0.9.12: two or more different ids cited at the same line cannot all start there ("AC-21-02 L3817; AC-21-03
-  // L3817"), so for those the "that line mentions the id" exemption does not apply.
-  const sharedAt = new Map<number, Set<string>>()
-  for (const m of note.matchAll(REF_RE)) {
-    const key = (m[1] ?? '').toLowerCase()
-    if (heads.get(key)?.length !== 1) continue
-    const line = Number(m[3])
-    sharedAt.set(line, (sharedAt.get(line) ?? new Set<string>()).add(key))
-  }
-  const byHead = note.replace(REF_RE, (all, id: string, mid: string, n: string, p: string | undefined, end: string | undefined) => {
-    const at = heads.get(id.toLowerCase())
-    if (!at || at.length !== 1) return all
-    const h = at[0] as number
-    const cited = Number(n)
-    if (cited === h) return all
-    const key = id.toLowerCase()
-    const shared = (sharedAt.get(cited)?.size ?? 0) > 1
-    if (!shared && [...byLine].some(([k, t]) => k === cited && t.includes(key))) return all
-    headed += 1
-    const tail = end === undefined ? '' : `-${p ?? ''}${h + Math.max(0, Number(end) - cited)}`
-    return `${id}${mid}L${h}${tail}`
-  })
-  note = byHead
+  note = note
+    .split('\n')
+    .map(line => moveHeadingIds(line, heads, byLine, () => (headed += 1)))
+    .join('\n')
   let checked = 0
   let fixed = 0
   let reordered = 0

@@ -44,3 +44,4 @@ Modified by lxbachit03, 2026-12-12 (harness build 0.9.9): the helper's reply cap
 Modified by lxbachit03, 2026-12-12 (harness build 0.9.10): a line number past the file's last line is replaced with "L?" in the notes.
 Modified by lxbachit03, 2026-12-12 (harness build 0.9.11): an id that starts exactly one markdown heading of a part (such as AC-26-01) is moved to that heading's line when the note cites a line that does not hold the id.
 Modified by lxbachit03, 2026-12-12 (harness build 0.9.12): the heading-id check also moves ids that the note cites at one and the same line, since they cannot all start there.
+Modified by lxbachit03, 2026-12-12 (harness build 0.9.13): the heading-id check reads a line number written before an id ("L4161 AC-22-05") as well as after it ("AC-22-05 at L4161").
