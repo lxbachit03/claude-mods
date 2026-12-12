@@ -32,8 +32,8 @@ export type PickCard = {
   costBefore?: number | null
   costAfter?: number | null
   saved?: number | null
-  /** Absolute path of the detail file, set when the run ends. */
-  detail?: string
+  /** The run's facts, one line each (time, models, tokens, prices), set when the run ends and shown in the card's details. */
+  facts?: string[]
 }
 
 declare module 'claude-code' {

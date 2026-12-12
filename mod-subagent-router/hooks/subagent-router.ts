@@ -104,7 +104,6 @@ async function readSwitch($: EngineInterface) {
 
 const logPath = () => `${claudeDir}/usage-mods-harness/${NAME}.log`
 const ledgerPath = () => `${claudeDir}/usage-mods-harness/savings.jsonl`
-const detailDir = () => `${claudeDir}/usage-mods-harness/${NAME}`
 
 // Why the shell append stopped working, once it has; 'told' once the log says so.
 let fellBack = ''
@@ -269,8 +268,6 @@ async function writeLedger(
   const costAfter = runCost(pick.model, pick.steps, turnUsage)
   const saved = costBefore !== null && costAfter !== null ? costBefore - costAfter : null
   const now = new Date(await $.clock.now()).toISOString()
-  const stamp = now.replace(/[:]/g, '').replace('T', '-').slice(0, 17)
-  const detail = `${detailDir()}/${stamp}-${agentId.slice(0, 8)}.md`
   const replaced = canonicalModel(pick.replaced)
   const model = canonicalModel(pick.model)
   const money = (v: number | null) => (v === null ? 'unknown' : `$${usd(v).toFixed(6)}`)
@@ -289,7 +286,6 @@ async function writeLedger(
     after: tokens,
     helper: pick.helper,
     measured: 'estimated',
-    detail,
     model,
     replaced,
     changed: pick.changed,
@@ -307,25 +303,19 @@ async function writeLedger(
   if (saved !== null) sessionSaved += saved
   recent.push(`${pick.subagentType}: ${pick.changed ? `${replaced} -> ${model}` : `kept ${replaced}`}, saved ${money(saved)}`)
 
-  const body = [
-    `# ${TITLE}: ${pick.subagentType} subagent`,
-    '',
-    `- Time: ${now}`,
-    `- Task: ${pick.description || 'no description'}`,
-    `- Decision (${pick.router}): ${pick.decision}`,
-    `- Policy: ${pick.reason}`,
-    `- Model before: ${replaced}. Model after: ${model}. Changed: ${pick.changed ? 'yes' : 'no'}.`,
-    `- Model the API reported: ${turnUsage?.model ?? 'unknown'}`,
-    `- Requests seen by turn.step: ${pick.steps.length}${pick.steps.length === 0 ? ' (priced from the run total, short-prompt rate)' : ''}`,
+  // The facts the pane's card shows under "Details" (0.5.0: no detail file is written any more).
+  const facts = [
+    `Time: ${now}`,
+    `Model before: ${replaced}. Model after: ${model}. Changed: ${pick.changed ? 'yes' : 'no'}.`,
+    `Model the API reported: ${turnUsage?.model ?? 'unknown'}`,
+    `Requests seen by turn.step: ${pick.steps.length}${pick.steps.length === 0 ? ' (priced from the run total, short-prompt rate)' : ''}`,
     usage
-      ? `- Tokens: ${usage.input_tokens} in, ${usage.output_tokens} out, ${usage.cache_read_input_tokens} cache read, ${usage.cache_creation_input_tokens} cache write`
-      : '- Tokens: none reported',
-    `- Cost on ${replaced}: ${money(costBefore)}. Cost on ${model}: ${money(costAfter)}. Difference: ${money(saved)}.`,
-    `- Prices: list price per million tokens, cached ${PRICE_DATE}. Cache writes at the 5-minute rate.`,
-    '- Estimate: the same tokens priced on both models. A different model may use a different number of tokens.',
-    '',
-  ].join('\n')
-  await append($, detail, body)
+      ? `Tokens: ${usage.input_tokens} in, ${usage.output_tokens} out, ${usage.cache_read_input_tokens} cache read, ${usage.cache_creation_input_tokens} cache write`
+      : 'Tokens: none reported',
+    `Cost on ${replaced}: ${money(costBefore)}. Cost on ${model}: ${money(costAfter)}. Difference: ${money(saved)}.`,
+    `Prices: list price per million tokens, cached ${PRICE_DATE}. Cache writes at the 5-minute rate.`,
+    'Estimate: the same tokens priced on both models. A different model may use a different number of tokens.',
+  ]
   await log($, `ledger: ${line.action}`)
   if (pick.cardId) {
     await setCard($, pick.cardId, {
@@ -333,7 +323,7 @@ async function writeLedger(
       costBefore: line.cost_usd.before,
       costAfter: line.cost_usd.after,
       saved: line.cost_usd.saved,
-      detail,
+      facts,
     }).catch(() => undefined)
   }
 }

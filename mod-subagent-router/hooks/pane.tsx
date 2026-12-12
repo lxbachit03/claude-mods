@@ -1,6 +1,7 @@
 // Modified MIT-licensed code (see LICENSE). The "Sub-agent Router" pane: one card per subagent the mod looked at. It shows the task,
 // The judge's tier and confidence, the model the subagent ran on, the one it would have run on, and
-// the dollars saved once it ends. A card opens to the judge's whole answer and the detail file.
+// the dollars saved once it ends. A card opens to the judge's whole answer and the run's facts
+// (time, models, tokens, prices); nothing is written to a detail file.
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 import type { PickCard } from '../types'
@@ -127,12 +128,6 @@ export function registerPane(on: On) {
       await update($, openAtom, l => ((l ?? []).includes(id) ? (l ?? []).filter(x => x !== id) : [...(l ?? []), id]))
       return { element: e.element }
     }
-    if (e.element.startsWith('file-')) {
-      const id = e.element.slice('file-'.length)
-      const card = ((await read($, cardsAtom)) ?? []).find(c => c.id === id)
-      if (card?.detail) $.ui.toast(`Detail file: ${card.detail}`)
-      return { element: e.element }
-    }
     return next(e)
   })
 
@@ -256,12 +251,12 @@ export function registerPane(on: On) {
               <Text dimColor wrap="wrap">
                 {c.prompt || c.task}
               </Text>
-              {c.detail ? (
-                <Text dimColor wrap="wrap">
-                  {c.detail}
+              {c.facts && c.facts.length > 0 ? <Text bold>Run facts</Text> : null}
+              {(c.facts ?? []).map((f, i) => (
+                <Text key={`f-${c.id}-${i}`} dimColor wrap="wrap">
+                  {f}
                 </Text>
-              ) : null}
-              {c.detail ? <Button key={`file-${c.id}`} label="Open detail file" onPress={noop} /> : null}
+              ))}
             </Box>
           ) : null}
         </Box>
