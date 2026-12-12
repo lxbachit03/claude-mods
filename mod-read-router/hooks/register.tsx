@@ -1,4 +1,4 @@
-// Read Router, harness build 0.11.2 (based on usage-mods 0.1.0 by Nhật Anh AI, MIT).
+// Read Router, harness build 0.11.3 (based on usage-mods 0.1.0 by Nhật Anh AI, MIT).
 // 0.11.0: a script cuts the file into sections and writes the note; a short section is copied word for word, a long one shows its real line range and heading plus a helper summary; the helper never writes a line number. The line check (fixLines) is gone.
 // 0.9.5: the line check keeps the length of a range ("L3053-3054") when it moves the first number; 0.9.4 left the
 // old end and wrote "L3902-3054".
@@ -445,6 +445,12 @@ function needsTranslation(b: Block): boolean {
   return (b.lines.join('\n').match(NON_EN_RE)?.length ?? 0) >= 2
 }
 
+// 0.11.3: a line holding only an anchor tag (<a id="ac-01-02"></a>) carries no text; it is not sent to the helper.
+const ANCHOR_RE = /^\s*<a id="[^"]*"><\/a>\s*$/
+const textLines = (b: Block) => b.lines.filter(l => !ANCHOR_RE.test(l))
+// A translation stands only when it has one line for each non-empty line of the text. Otherwise the text is copied.
+const translationOk = (b: Block, answer: string) => answer.split('\n').filter(l => l.trim()).length === textLines(b).filter(l => l.trim()).length
+
 const span = (s: number, e: number) => (s === e ? `L${s}` : `L${s}-L${e}`)
 
 // The note body: copied sections (a run of them under one line-range header), translated sections (each under its
@@ -467,7 +473,7 @@ function renderNote(blocks: Block[], got: Map<number, string>): string {
       out.push(`${span(b.s, b.e)}${head}`, `  (summary) ${answer.replace(/\s+/g, ' ')}`)
       continue
     }
-    if (answer !== undefined && isVerbatim(b) && needsTranslation(b)) {
+    if (answer !== undefined && isVerbatim(b) && needsTranslation(b) && translationOk(b, answer)) {
       flush()
       out.push(`${span(b.s, b.e)} (translated to English):`, answer)
       continue
@@ -505,12 +511,12 @@ function readSums(reply: string, into: Map<number, string>) {
   save()
 }
 
-function filePrompt(path: string, part: string, i: number, of: number) {
+function filePrompt(path: string, part: string, i: number, of: number, title: string) {
   return [
-    `File: ${path}. Part ${i + 1} of ${of}.`,
+    `File: ${path}. Part ${i + 1} of ${of}.${title ? ` The file's title is: ${title}` : ''}`,
     'Each block below is one section of the file, its heading line first. A block is marked "=== B<number> summarize ===" or "=== B<number> translate ===".',
     'For a summarize block write a summary of at most 50 words (90 words for a block of over 3000 characters). Keep the ids (such as AC-26-01), names, numbers, dates, decisions and conclusions the text states, and say what kinds of detail the section holds (tables, examples, lists).',
-    'For a translate block write the whole text again in English, as a faithful translation: keep the same lines, markdown, tables, links, code, ids, numbers and quoted strings. Do not shorten it and do not add anything.',
+    'For a translate block translate the text line by line into English: the answer must have exactly one translated line for each non-empty line of the text, in the same order, with the same markdown (#, -, |, numbering), links, code, ids, numbers and quoted strings. Never merge lines, never shorten, never summarize and never add anything. Translate close to the meaning of each sentence and in its context: use the title of the file and the heading of the section to choose the right sense of a word, use the usual English term of the field (software, trading, finance, KYC and the like), and translate the same term the same way in every block. Do not paraphrase, soften or strengthen the statement, and keep a word you cannot translate with certainty as it is, in quotes.',
     'Write every answer in English, whatever the language of the text. Put each answer under its own line "=== B<number> ===". Do not write line numbers. If a summarize block holds nothing worth keeping, write "-".',
     `Write only the answers. Finish with the line ${END_MARK} so the agent knows the notes are complete.`,
     '<blocks>',
@@ -543,7 +549,7 @@ async function fileNotes($: EngineInterface, e: { file_path: string; tool_use_id
   const parts: string[] = []
   let cur = ''
   for (const [idx, b] of work) {
-    const body = b.lines.join('\n')
+    const body = textLines(b).join('\n')
     const sum = !isVerbatim(b)
     const entry = `=== B${idx} ${sum ? 'summarize' : 'translate'} ===\n${sum && body.length > 9000 ? `${body.slice(0, 9000)} [cut]` : body}\n`
     if (cur && cur.length + entry.length > CHUNK_CHARS) {
@@ -563,7 +569,7 @@ async function fileNotes($: EngineInterface, e: { file_path: string; tool_use_id
   if (parts.length) {
     // Room for the longest part: a translation is about as long as its text.
     const room = Math.ceil(Math.max(...parts.map(p => p.length)) / 2) + 1500
-    asked = await askAll($, card, FILE_SYSTEM, parts.map((p, i) => filePrompt(e.file_path, p, i, parts.length)), room, signal, END_MARK)
+    asked = await askAll($, card, FILE_SYSTEM, parts.map((p, i) => filePrompt(e.file_path, p, i, parts.length, blocks[0] && HEAD_RE.test(blocks[0].lines[0] ?? '') ? (blocks[0].lines[0] ?? '').replace(/^#+\s*/, '').slice(0, 200) : '')), room, signal, END_MARK)
     if (!asked) return null
     for (const t of asked.texts) readSums(t, got)
   }
@@ -581,7 +587,7 @@ async function fileNotes($: EngineInterface, e: { file_path: string; tool_use_id
   await ledger($, { part: 'file', toolUseId: e.tool_use_id, action: `notes on ${baseName(e.file_path)}`, before, after, inTok: asked.inTok, outTok: asked.outTok, detail: e.file_path })
   await log($, `route ${e.file_path}: ${before} to ${after} tokens`)
   const summed = work.filter(([i, b]) => !isVerbatim(b) && got.has(i)).length
-  const translated = work.filter(([i, b]) => isVerbatim(b) && got.has(i)).length
+  const translated = work.filter(([i, b]) => isVerbatim(b) && got.has(i) && translationOk(b, got.get(i) ?? '')).length
   const missing = work.length - summed - translated
   await log($, `sections: ${blocks.length} (${blocks.length - work.length} copied as they are, ${summed} summarized, ${translated} translated to English, ${missing} copied as they are because the helper gave no answer)`)
   void Promise.resolve()

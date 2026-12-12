@@ -53,3 +53,4 @@ Modified by lxbachit03, 2026-12-12 (harness build 0.10.0): /mod-read-router max 
 Modified by lxbachit03, 2026-12-12 (harness build 0.11.0): a script cuts the file into sections and writes the note with real line numbers; a short section is copied word for word, a long one shows its heading and line range plus a short helper summary. The line check is removed.
 Modified by lxbachit03, 2026-12-12 (harness build 0.11.1): every helper summary is written in English, even when the file is not.
 Modified by lxbachit03, 2026-12-12 (harness build 0.11.2): short sections that are not in English are translated to English by the helper and marked "translated to English".
+Modified by lxbachit03, 2026-12-12 (harness build 0.11.3): a translation must keep one line for each line of the text or the text is copied; anchor-only lines are not sent to the helper.
