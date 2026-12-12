@@ -1,4 +1,4 @@
-// mod-effort-optimizer, harness build 0.5.0. A new implementation, written for this harness;
+// mod-effort-optimizer, harness build 0.6.0. A new implementation, written for this harness;
 // it shares only its name and idea with usage-mods 0.1.0 (Nhật Anh AI) and copies none of its code.
 //
 // For a prompt the person types, Haiku picks the effort the task needs (low, medium, high, xhigh or
@@ -9,6 +9,14 @@
 // the session's level (and the saved default) stay as they are. It holds no prompt and asks
 // nothing. Workers (HARNESS_ROLE=worker, HARNESS_SEARCH_WORKER=1), -p runs and subagents are left
 // alone. Every failure keeps the session's level.
+//
+// Where it runs (0.6.0): the terminal REPL and the desktop app. The desktop app drives the engine as
+// an SDK host, so session.start reports isInteractive=false there, exactly as for -p, and its
+// prompts carry origin.kind 'sdk'. The two are told apart by the clients attached to the session:
+// a -p run has none, the desktop app attaches a surface ($.session.surfaces()). So a prompt counts as
+// typed by a person when its kind is composer or bridge, or when its kind is sdk and a surface is
+// attached. The check runs at each prompt, since the desktop client can attach after session.start.
+// The first prompt skipped in a session is logged with its kind and surfaces.
 //
 // The judge's model and effort are the person's to choose (/mod-effort-optimizer judge <model>,
 // /mod-effort-optimizer judge-effort <level>), kept in $.store for every chat. The judge call has no
@@ -40,6 +48,8 @@ const SYSTEM = [
 // Module variables start over on a reload.
 let enabled = true
 let skipReason = ''
+let noted = false
+let seen = ''
 let base = ''
 let sid = ''
 let pending: Promise<Judged | null> | null = null
@@ -109,6 +119,20 @@ async function judge($: EngineInterface, prompt: string): Promise<Judged | null>
   return got
 }
 
+// Whether a person typed this prompt. composer: the terminal's Enter; bridge: a phone or web client.
+// sdk: the host's own turn, which is a person's only when a client (the desktop app) is attached;
+// a plain -p run has no surface.
+async function typedByPerson($: EngineInterface, kind: string) {
+  const surfaces = await $.session.surfaces().catch(() => [] as readonly string[])
+  seen = `last prompt kind ${kind}, surfaces ${surfaces.length ? surfaces.join(', ') : 'none'}`
+  const person = kind === 'composer' || kind === 'bridge' || (kind === 'sdk' && surfaces.length > 0)
+  if (!person && !noted) {
+    noted = true
+    await log($, `skipped a prompt: ${seen}`)
+  }
+  return person
+}
+
 function remember(line: string) {
   recent.push(line)
   if (recent.length > 10) recent.shift()
@@ -125,7 +149,9 @@ export const register: Register = on => {
     judgeEffort = isLevel(ef) ? ef : DEFAULT_JUDGE_EFFORT
     const role = ((await $.env.get('HARNESS_ROLE').catch(() => undefined)) ?? '').trim()
     const searchWorker = ((await $.env.get('HARNESS_SEARCH_WORKER').catch(() => undefined)) ?? '').trim()
-    skipReason = !e.isInteractive ? 'a non-interactive run' : role === 'worker' ? 'a harness worker' : searchWorker === '1' ? 'the search worker' : ''
+    noted = false
+    seen = ''
+    skipReason = role === 'worker' ? 'a harness worker' : searchWorker === '1' ? 'the search worker' : ''
     await $.command.register({
       name: NAME,
       description: 'Effort Optimizer (harness build): Haiku picks the effort (low to max) for each typed prompt, for that turn only; the session level comes back after. No argument: status. off / on / judge <model> / judge-effort <level>',
@@ -140,8 +166,7 @@ export const register: Register = on => {
       pending = null
       $.ui.status(undefined)
     }
-    const kind = e.origin.kind
-    if (enabled && !skipReason && (kind === 'composer' || kind === 'bridge') && !e.command && !e.isMeta && e.turnId === undefined) {
+    if (enabled && !skipReason && !e.command && !e.isMeta && e.turnId === undefined && (await typedByPerson($, e.origin.kind))) {
       const t = e.text.trim()
       if (t && !t.startsWith('/') && !/\bultrathink\b/i.test(t) && t.split(/\s+/).length >= 3) {
         pending = judge($, t.slice(0, PROMPT_CHARS)).catch(() => null)
@@ -219,7 +244,7 @@ export const register: Register = on => {
         `${TITLE} (harness build) is ${enabled ? 'on' : 'off'}${skipReason ? `, but idle here: this is ${skipReason}` : ''}.`,
         'Haiku picks the effort (low, medium, high, xhigh or max) for each typed prompt of three words or more. That turn runs at the pick; the next turn starts at the session level again. It never runs /effort or writes settings.',
         `Judge: ${judgeModel}, effort ${judgeEffort}, no time limit. Change with /mod-effort-optimizer judge <model> and judge-effort <level>.`,
-        `This chat: ${raised} raised, ${lowered} lowered, ${kept} kept.`,
+        `This chat: ${raised} raised, ${lowered} lowered, ${kept} kept.${seen ? ` (${seen})` : ''}`,
         ...(recent.length ? ['Last picks:', ...recent.slice(-5).map(r => `  ${r}`)] : []),
         `Log: ${base}/${NAME}.log. Type /mod-effort-optimizer off or on.`,
       ].join('\n'),
