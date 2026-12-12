@@ -51,8 +51,11 @@ type Helper = keyof typeof MODELS
 // A file over this many tokens (about 4 characters each) goes to the helper, unless the person set
 // another with /mod-read-router min. Below it a whole read costs cents and the helper adds 15-25 s.
 const FILE_MIN_TOKENS = 10_000
-const MIN_LOW = 1_000
+// 0.10.0: min may be 0 (every size from the bottom), and /mod-read-router max <tokens> adds a ceiling: a file of
+// that many tokens or more is read whole. Notes are then written only for files from min up to under max.
+const MIN_LOW = 0
 const MIN_HIGH = 1_000_000
+let maxTokens = 0 // 0 = no ceiling
 // A connector result over this many characters (about 4,000 tokens) goes to the helper.
 const CONNECTOR_MIN_CHARS = 16_000
 // A ranged Read shorter than this stays exact text, so Edit still works.
@@ -778,14 +781,16 @@ export const register: Register = (on, options) => {
     const savedMin = await $.store.get('minTokens')
     minFromCommand = typeof savedMin === 'number' && savedMin >= MIN_LOW && savedMin <= MIN_HIGH
     minTokens = minFromCommand ? (savedMin as number) : minFromOptions
+    const savedMax = await $.store.get('maxTokens')
+    maxTokens = typeof savedMax === 'number' && savedMax > 0 && savedMax <= MIN_HIGH ? savedMax : 0
     void prune($)
     const saved = await $.store.get('helper')
     if (saved === 'haiku' || saved === 'sonnet') helper = saved
     await loadCards($)
     await $.command.register({
       name: 'mod-read-router',
-      description: 'Read Router (harness build). No argument: what it did. files on / files off: notes for big files outside the project. min <tokens> / min default: the file size that gets notes. full: next big read whole. off / on: this chat. off everywhere / on everywhere. haiku / sonnet. pane: open it; pane auto (or pane on) / pane manual: open it at each hand-off or only on request; pane off: pane manual, and close it. files project on / off: notes for big project files with a listed extension. ext / ext add / ext remove / ext default: that list',
-      argumentHint: '[files on | files off | min <tokens> | min default | full | off | on | off everywhere | on everywhere | haiku | sonnet | pane | pane auto | pane manual | pane off | files project on | files project off | ext | ext add <.ext …> | ext remove <.ext …> | ext default]',
+      description: 'Read Router (harness build). No argument: what it did. files on / files off: notes for big files outside the project. min <tokens> / min default: the file size that gets notes. max <tokens> / max off: a ceiling, files that size or larger are read whole. full: next big read whole. off / on: this chat. off everywhere / on everywhere. haiku / sonnet. pane: open it; pane auto (or pane on) / pane manual: open it at each hand-off or only on request; pane off: pane manual, and close it. files project on / off: notes for big project files with a listed extension. ext / ext add / ext remove / ext default: that list',
+      argumentHint: '[files on | files off | min <tokens> | min default | max <tokens> | max off | full | off | on | off everywhere | on everywhere | haiku | sonnet | pane | pane auto | pane manual | pane off | files project on | files project off | ext | ext add <.ext …> | ext remove <.ext …> | ext default]',
       immediate: true,
     })
     return next(e)
@@ -815,8 +820,14 @@ export const register: Register = (on, options) => {
       return ran
     }
     // Edit escape: a short range stays exact text.
-    if (ranged && r.file.numLines < EDIT_LINES && tokens(text) < minTokens * 2) return ran
+    // (a low min, such as 0, does not widen this escape: it never drops below 2,000 tokens)
+    if (ranged && r.file.numLines < EDIT_LINES && tokens(text) < Math.max(minTokens * 2, 2_000)) return ran
     if (tokens(text) < minTokens) return ran
+    // 0.10.0: the ceiling. A file of maxTokens or more is read whole.
+    if (maxTokens > 0 && tokens(text) >= maxTokens) {
+      await log($, `pass ${e.file_path}: ${tokens(text)} tokens, at or over the ceiling of ${maxTokens}`)
+      return ran
+    }
     try {
       const notes = await fileNotes($, e, r.file.content, r.file.startLine ?? 1, r.file.totalLines, next.signal)
       return notes === null ? ran : asRead(r.file.filePath, notes)
@@ -1036,12 +1047,28 @@ export const register: Register = (on, options) => {
       const m = /^(\d+(?:\.\d+)?)(k)?$/.exec(v)
       const n = m ? Math.round(Number(m[1]) * (m[2] ? 1000 : 1)) : NaN
       if (!Number.isFinite(n) || n < MIN_LOW || n > MIN_HIGH) {
-        return { text: `${TITLE}: give a token count from 1,000 to 1,000,000, for example /mod-read-router min 20000 or min 20k, or /mod-read-router min default (${fmt(minFromOptions)}). Now: ${fmt(minTokens)}.` }
+        return { text: `${TITLE}: give a token count from 0 to 1,000,000, for example /mod-read-router min 20000 or min 20k, or /mod-read-router min default (${fmt(minFromOptions)}). Now: ${fmt(minTokens)}.` }
       }
       await $.store.set('minTokens', n)
       minFromCommand = true
       minTokens = n
       return { text: `${TITLE}: files over about ${fmt(n)} tokens (about ${fmt(n * 4)} characters of plain ASCII text, fewer for accented text) get notes, in every chat. This applies only while file notes are on${filesOn ? '' : ' (they are off: /mod-read-router files on)'}.` }
+    }
+    if (arg === 'max' || arg.startsWith('max ')) {
+      const v = arg.slice(3).trim().replace(/[,_\s]/g, '')
+      if (v === 'off' || v === 'default') {
+        await $.store.delete('maxTokens')
+        maxTokens = 0
+        return { text: `${TITLE}: no ceiling. Files from ${fmt(minTokens)} tokens up get notes, however large.` }
+      }
+      const m = /^(\d+(?:\.\d+)?)(k)?$/.exec(v)
+      const n = m ? Math.round(Number(m[1]) * (m[2] ? 1000 : 1)) : NaN
+      if (!Number.isFinite(n) || n < 1 || n > MIN_HIGH) {
+        return { text: `${TITLE}: give a token count, for example /mod-read-router max 2000 or max 2k, or /mod-read-router max off. Now: ${maxTokens > 0 ? fmt(maxTokens) : 'no ceiling'}.` }
+      }
+      await $.store.set('maxTokens', n)
+      maxTokens = n
+      return { text: `${TITLE}: a file of about ${fmt(n)} tokens or more is read whole. Notes are written only for files from ${fmt(minTokens)} tokens up to under ${fmt(n)}${n <= minTokens ? ' (the ceiling is not above the floor, so nothing gets notes: raise max or lower min)' : ''}, in every chat. This applies only while file notes are on${filesOn ? '' : ' (they are off: /mod-read-router files on)'}.` }
     }
     if (arg === 'full') {
       fullNext.add(sid)
@@ -1087,9 +1114,10 @@ export const register: Register = (on, options) => {
         `${TITLE} is ${(await isOn($)) ? 'on' : 'off'} in this chat. Helper: ${MODELS[helper].name}.`,
         mine.length ? `This chat: ${mine.length} hand-off${mine.length === 1 ? '' : 's'}, ${fmt(before)} to ${fmt(after)} tokens (estimates).` : 'This chat: nothing handed off yet.',
         `Connector results over about ${fmt(CONNECTOR_MIN_CHARS / 4)} tokens go to the helper (guides and artifacts pass whole). File notes: ${filesOn ? 'on' : 'off'}; when on, for files over about ${fmt(minTokens)} tokens (${minFromCommand ? 'set with /mod-read-router min' : 'default'}) outside ${projectDir || 'the project'}. A Read the engine cut short passes whole. Skills, AGENTS.md, CLAUDE.md, memory, settings, .claude/, .agents/ and docs-harness/ (outside tickets/) always pass word for word.`,
+        `Ceiling: ${maxTokens > 0 ? `files of about ${fmt(maxTokens)} tokens or more are read whole (set with /mod-read-router max)` : 'none'}.`,
         `Project files: ${projectOn ? `on for ${listExts()} over about ${fmt(minTokens)} tokens` : 'off, read word for word'}.`,
         `Pane: ${paneAuto ? (hiddenIn.has(sid) ? 'auto, closed in this chat' : 'auto, opens at each hand-off') : 'manual, opens on /mod-read-router pane'}.`,
-        'Type /mod-read-router files on, files off, files project on, files project off, ext, ext add, ext remove, ext default, min <tokens>, min default, full, off, on, off everywhere, on everywhere, haiku, sonnet, pane, pane auto, pane manual or pane off.',
+        'Type /mod-read-router files on, files off, files project on, files project off, ext, ext add, ext remove, ext default, min <tokens>, min default, max <tokens>, max off, full, off, on, off everywhere, on everywhere, haiku, sonnet, pane, pane auto, pane manual or pane off.',
       ].join('\n'),
     }
   })

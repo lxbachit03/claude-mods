@@ -49,3 +49,4 @@ Modified by lxbachit03, 2026-12-12 (harness build 0.9.14): a run of ids with a l
 Modified by lxbachit03, 2026-12-12 (harness build 0.9.15): an id with no heading in a part that occurs on exactly one line of the part is moved to that line when the note cites a line without it (a digit slip such as L2044 for L4044).
 Modified by lxbachit03, 2026-12-12 (harness build 0.9.16): a run of ids may be followed by its list of line numbers after "at" or ":" without parentheses ("AC-20-01 to AC-20-06 at L3594, L3627, ...").
 Modified by lxbachit03, 2026-12-12 (harness build 0.9.17): a group's own line before "L439: AC-04-01 L443" is no longer taken for the AC's line; a list of numbers ends at the first ";" or non-comma gap.
+Modified by lxbachit03, 2026-12-12 (harness build 0.10.0): /mod-read-router max <tokens> adds a ceiling (a file of that size or larger is read whole, so notes cover min up to under max); /mod-read-router min may be 0.
