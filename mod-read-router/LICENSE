@@ -30,4 +30,6 @@ Modified by lxbachit03, 2026-12-12 (harness build 0.9.0): the hand-offs pane sho
 
 Modified by lxbachit03, 2026-12-12 (harness build 0.9.1): the hand-offs pane has its own pixel mascot (hooks/mascot.ts), drawn in the style of mod-subagent-router's mascot.
 
-Modified by lxbachit03, 2026-12-12 (harness build 0.9.2): a sliding bar on a card whose notes are being written; a "New" tag on the newest card.
+Modified by lxbachit03, 2026-12-12 (harness build 0.9.2): a "New" tag on the newest card.
+
+Modified by lxbachit03, 2026-12-12 (harness build 0.9.3): the mascot moves while notes are written, by redrawing it from a timer.

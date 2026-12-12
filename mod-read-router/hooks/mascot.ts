@@ -1,6 +1,8 @@
 // The Hand-offs pane's mascot: the same pixel Claude in a blue cap as the Sub-agent Router's
-// dispatcher, now reading. A page stands next to it with five lines of text. While the helper reads
-// a file or a result the eyes scan from side to side and the lines light up one by one.
+// dispatcher, now reading. A page stands next to it with five lines of text. While the helper writes
+// notes the pane redraws the mascot several times a second with a new `frame`: the eyes scan from
+// side to side, Claude bobs, and the lines of the page light up one by one. Each frame is a still
+// picture, so the movement does not depend on the host running animations inside an SVG.
 // Drawn in the style of mod-subagent-router's mascot (modified MIT code, see LICENSE).
 
 type Px = [x: number, y: number]
@@ -22,6 +24,7 @@ const block = (x0: number, y0: number, x1: number, y1: number): Px[] => {
   for (let y = y0; y <= y1; y++) out.push(...span(y, x0, x1))
   return out
 }
+const shift = (px: Px[], dx: number, dy: number): Px[] => px.map(([x, y]) => [x + dx, y + dy] as Px)
 
 /** One-pixel dark ring round a set of pixels, so the drawing reads on light and dark. */
 function ring(px: Px[]): Px[] {
@@ -38,15 +41,14 @@ function ring(px: Px[]): Px[] {
 
 const rects = (px: Px[], color: string) => px.map(([x, y]) => `<rect x="${x + 1}" y="${y + 1}" width="1" height="1" fill="${color}"/>`).join('')
 
-function draw(groups: { cls?: string; layers: Layer[] }[], css: string, width: number, height: number) {
+function draw(groups: { layers: Layer[] }[], width: number, height: number) {
   const body = groups
     .map(g => {
       const solid = g.layers.filter(l => l.outline !== false).flatMap(l => l.px)
-      const inner = rects(ring(solid), INK) + g.layers.map(l => rects(l.px, l.color)).join('')
-      return g.cls ? `<g class="${g.cls}">${inner}</g>` : inner
+      return rects(ring(solid), INK) + g.layers.map(l => rects(l.px, l.color)).join('')
     })
     .join('')
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W + 2} ${H + 2}" width="${width}" height="${height}" shape-rendering="crispEdges">${css ? `<style>${css}</style>` : ''}${body}</svg>`
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W + 2} ${H + 2}" width="${width}" height="${height}" shape-rendering="crispEdges">${body}</svg>`
 }
 
 // The five text lines on the page: [row, first column, last column].
@@ -58,56 +60,35 @@ const LINES: [number, number, number][] = [
   [12, 15, 19],
 ]
 
-const ANIMATED = [
-  '.eyes{animation:scan .9s steps(1) infinite alternate}',
-  '@keyframes scan{from{transform:translateX(0)}to{transform:translateX(1px)}}',
-  '.l0,.l1,.l2,.l3,.l4{animation:lit 2.5s steps(1) infinite;opacity:.3}',
-  '.l1{animation-delay:.5s}.l2{animation-delay:1s}.l3{animation-delay:1.5s}.l4{animation-delay:2s}',
-  '@keyframes lit{0%{opacity:1}20%{opacity:.3}100%{opacity:.3}}',
-  '@media (prefers-reduced-motion: reduce){.eyes,.l0,.l1,.l2,.l3,.l4{animation:none;opacity:1}}',
-].join('')
+/** How many different pictures one cycle of the animation has. */
+export const FRAMES = 10
 
 const cache = new Map<string, string>()
 
 /**
- * A thin bar for a card whose notes are being written: a teal block slides to and fro along a
- * grey track. It stands still where the person asked for reduced motion.
+ * The reader. Standing still (`working` false) the eyes look ahead and the lines are grey.
+ * Working, `frame` (any whole number; it wraps at FRAMES) picks the picture: the eyes move one
+ * pixel to and fro every frame, Claude steps down one pixel on every other pair of frames, and the
+ * line `frame` mod 5 of the page is lit.
  */
-export function readingBarSvg(width = 240, height = 15): string {
-  const key = `bar:${width}:${height}`
+export function readerSvg(working: boolean, frame = 0, width = 72, height = 48): string {
+  const f = working ? ((Math.trunc(frame) % FRAMES) + FRAMES) % FRAMES : -1
+  const key = `${f}:${width}:${height}`
   const hit = cache.get(key)
   if (hit) return hit
-  const css = [
-    '.run{animation:run 1.1s ease-in-out infinite alternate}',
-    '@keyframes run{from{transform:translateX(0)}to{transform:translateX(34px)}}',
-    '@media (prefers-reduced-motion: reduce){.run{animation:none;transform:translateX(17px)}}',
-  ].join('')
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 3" width="${width}" height="${height}" shape-rendering="crispEdges"><style>${css}</style><rect x="0" y="1" width="48" height="1" fill="${LINE_OFF}" opacity=".45"/><g class="run"><rect x="0" y="0" width="14" height="3" fill="${LINE_ON}"/></g></svg>`
-  cache.set(key, svg)
-  return svg
-}
-
-/**
- * The reader. `working` adds the scanning eyes and the lines lighting in turn; standing still,
- * the lines stay grey.
- */
-export function readerSvg(working: boolean, width = 72, height = 48): string {
-  const key = `${working}:${width}:${height}`
-  const hit = cache.get(key)
-  if (hit) return hit
+  const eyeDx = f >= 0 ? f % 2 : 0
+  const bob = f >= 0 && f % 4 >= 2 ? 1 : 0
+  const lit = f >= 0 ? f % LINES.length : -1
   const body: Layer[] = [
-    { color: CLAUDE, px: [...block(3, 5, 10, 12), [2, 8], [2, 9], [11, 9], [12, 9]] },
-    { color: CAP, px: [...block(4, 2, 9, 4), ...span(4, 2, 3)] },
-    { color: CLAUDE, px: [[4, 13], [4, 14], [9, 13], [9, 14]] },
+    { color: CLAUDE, px: shift([...block(3, 5, 10, 12), [2, 8], [2, 9], [11, 9], [12, 9]], 0, bob) },
+    { color: CAP, px: shift([...block(4, 2, 9, 4), ...span(4, 2, 3)], 0, bob) },
+    { color: CLAUDE, px: shift([[4, 13], [4, 14], [9, 13], [9, 14]], 0, bob) },
   ]
-  const eyes: Layer[] = [{ color: INK, px: [[5, 7], [5, 8], [8, 7], [8, 8]], outline: false }]
+  const eyes: Layer[] = [{ color: INK, px: shift([[5, 7], [5, 8], [8, 7], [8, 8]], eyeDx, bob), outline: false }]
   // The page, with its top right corner cut.
   const page: Layer[] = [{ color: PAPER, px: block(13, 2, 21, 14).filter(([x, y]) => !(x === 21 && y === 2)) }]
-  const lines = LINES.map(([y, from, to], i) => ({
-    cls: working ? `l${i}` : undefined,
-    layers: [{ color: working ? LINE_ON : LINE_OFF, px: span(y, from, to), outline: false }],
-  }))
-  const svg = draw([{ layers: body }, { cls: working ? 'eyes' : undefined, layers: eyes }, { layers: page }, ...lines], working ? ANIMATED : '', width, height)
+  const lines = LINES.map(([y, from, to], i) => ({ layers: [{ color: i === lit ? LINE_ON : LINE_OFF, px: span(y, from, to), outline: false }] }))
+  const svg = draw([{ layers: body }, { layers: eyes }, { layers: page }, ...lines], width, height)
   cache.set(key, svg)
   return svg
 }

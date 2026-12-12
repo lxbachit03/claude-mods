@@ -1,6 +1,8 @@
-// Read Router, harness build 0.9.2 (based on usage-mods 0.1.0 by Nhật Anh AI, MIT).
-// 0.9.2: a card whose notes are being written shows a sliding bar (desktop, editor, mobile); the newest card
-// that did not fail carries a "New" tag, which moves to the next card when one is made.
+// Read Router, harness build 0.9.3 (based on usage-mods 0.1.0 by Nhật Anh AI, MIT).
+// 0.9.3: the mascot moves while a helper writes notes (eyes scan, Claude bobs, the page's lines light up in
+// turn): a timer writes a picture number into the pane's state every 250 ms, so the movement is made of
+// redraws and does not need CSS animation in the SVG. The sliding bar of 0.9.2 on the card is gone.
+// 0.9.2: the newest card that did not fail carries a "New" tag, which moves to the next card when one is made.
 // 0.9.0: the pane shows three tiles for this chat: notes made, tokens saved (estimate), helper cost (estimate).
 // 0.9.1: the pane's mascot is a pixel Claude in a blue cap reading a page (hooks/mascot.ts); the text face stays
 // in the terminal.
@@ -19,10 +21,10 @@
 // connector tools whose text must stay exact (guides, artifacts) pass whole; notes are framed as an
 // unverified summary; logs use $.fs (no /bin/sh); raw results older than 7 days are pruned; the pane
 // opens only on /mod-read-router pane.
-import type { EngineInterface, Register, SessionMessage } from 'claude-code'
+import type { EngineInterface, Register, SessionMessage, Timer } from 'claude-code'
 
 import type { Card } from '../types'
-import { readerSvg, readingBarSvg } from './mascot'
+import { FRAMES, readerSvg } from './mascot'
 
 const NAME = 'mod-read-router'
 const TITLE = 'Read Router'
@@ -30,6 +32,9 @@ const PANE = 'mod-read-router'
 const PANE_TITLE = 'Helper hand-offs'
 const CARDS = { plugin: 'mod-read-router', key: 'cards' } as const
 const OPEN = { plugin: 'mod-read-router', key: 'open' } as const
+// The mascot's picture number while a helper writes notes (0.9.3).
+const FRAME = { plugin: 'mod-read-router', key: 'frame' } as const
+const FRAME_MS = 250
 
 const MODELS = {
   haiku: { id: 'claude-haiku-5-5', name: 'Haiku' },
@@ -243,6 +248,26 @@ async function loadCards($: EngineInterface) {
   }
 }
 
+// The mascot moves while any card is working: a timer writes the next picture number into the pane's
+// state every FRAME_MS, which redraws the pane. It stops itself when nothing is working.
+let animTimer: Timer | null = null
+let frameN = 0
+
+function startAnim($: EngineInterface) {
+  if (animTimer) return
+  animTimer = $.clock.every(FRAME_MS, () => {
+    const busy = cards.some(c => c.phase === 'working')
+    frameN = busy ? (frameN + 1) % FRAMES : 0
+    void $.state.set(FRAME, frameN).catch(() => undefined)
+    if (!busy) stopAnim()
+  })
+}
+
+function stopAnim() {
+  animTimer?.cancel()
+  animTimer = null
+}
+
 async function newCard($: EngineInterface, c: Pick<Card, 'part' | 'label' | 'where' | 'before' | 'requests'>): Promise<Card> {
   const card: Card = {
     id: `c${++cardN}`,
@@ -260,6 +285,7 @@ async function newCard($: EngineInterface, c: Pick<Card, 'part' | 'label' | 'whe
   }
   cards.push(card)
   if (cards.length > CARDS_KEEP) cards = cards.slice(-CARDS_KEEP)
+  startAnim($)
   await drawCards($)
   if (paneAuto && !hiddenIn.has(sid)) void $.ui.open({ id: PANE, title: PANE_TITLE }).catch(() => undefined)
   return card
@@ -613,6 +639,7 @@ export const register: Register = (on, options) => {
     const Svg = e.surface !== 'terminal' && 'Svg' in els ? els.Svg : null
     const { value: all = [] } = await $.state.get(CARDS)
     const { value: openId = '' } = await $.state.get(OPEN)
+    const { value: frame = 0 } = await $.state.get(FRAME)
     const list = all.filter(c => !sid || c.session === sid).slice().reverse()
     const width = Math.max(32, e.props.bodyColumns)
     const cw = width - 4
@@ -661,11 +688,6 @@ export const register: Register = (on, options) => {
           <Text bold={live} color={color} wrap="truncate-end">
             {c.phase === 'working' ? c.state : `${c.state} (${secs}s)`}
           </Text>
-          {live && Svg ? (
-            <Box key={`bar-${c.id}`} flexShrink={0}>
-              <Svg source={readingBarSvg()} alt="Notes are being written" width={240} height={15} />
-            </Box>
-          ) : null}
           {c.full ? <Text dimColor wrap="truncate-middle">{`Full result: ${c.full}`}</Text> : null}
           {c.notes ? (
             <Button key={`notes-${c.id}`} plain dimColor onPress={noop}>
@@ -686,11 +708,11 @@ export const register: Register = (on, options) => {
         <Box key="header" flexDirection="row" gap={1} width={width} marginBottom={1}>
           {Svg ? (
             <Box key="face" width={12} flexShrink={0}>
-              <Svg source={readerSvg(working)} alt="Claude reading a page, in a blue cap" width={72} height={48} />
+              <Svg source={readerSvg(working, frame)} alt="Claude reading a page, in a blue cap" width={72} height={48} />
             </Box>
           ) : (
             <Box key="face" width={7} flexShrink={0} flexDirection="column">
-              <Text color={TEAL}>{working ? '(o_o)' : '(-_-)'}</Text>
+              <Text color={TEAL}>{working ? (frame % 2 ? '(o_o)' : '(o.o)') : '(-_-)'}</Text>
               <Text color={TEAL}>{' [≡] '}</Text>
             </Box>
           )}

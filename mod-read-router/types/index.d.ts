@@ -37,6 +37,8 @@ declare module 'claude-code' {
       cards: Card[]
       /** The card whose notes are open, or ''. */
       open: string
+      /** The mascot's picture number while a helper writes notes. */
+      frame: number
     }
   }
 }
