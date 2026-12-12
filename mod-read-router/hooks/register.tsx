@@ -419,7 +419,16 @@ function moveHeadingIds(line: string, heads: Map<string, number[]>, byLine: Map<
   // run. When every id of the run starts one heading and the list is as long as the run, each number becomes the
   // heading line of its id. These numbers and ids take no part in the binding below.
   const skip = new Set<number>()
-  for (const m of line.matchAll(/\b([A-Za-z]{1,6}-\d+(?:-\d+)*)\s+(?:to|through|-|–)\s+([A-Za-z]{1,6}-\d+(?:-\d+)*)\b[^()\n]{0,20}\(([^)\n]*)\)/g)) {
+  // 0.9.15: the list may also follow "at" or ":" with no parentheses ("AC-20-01 to AC-20-06 at L3594, L3627, ...").
+  const own = (m: RegExpMatchArray) => m.index ?? 0
+  const runs = [
+    ...[...line.matchAll(/\b([A-Za-z]{1,6}-\d+(?:-\d+)*)\s+(?:to|through|-|–)\s+([A-Za-z]{1,6}-\d+(?:-\d+)*)\b[^()\n]{0,20}\(([^)\n]*)\)/g)].map(m => ({ m, start: own(m) + m[0].lastIndexOf('('), end: own(m) + m[0].length })),
+    ...[...line.matchAll(/\b([A-Za-z]{1,6}-\d+(?:-\d+)*)\s+(?:to|through|-|–)\s+([A-Za-z]{1,6}-\d+(?:-\d+)*)\b[^()\n;L]{0,20}?(?:\bat\b|:)\s*(L\d+(?:-L?\d+)?(?:\s*,\s*L\d+(?:-L?\d+)?)*)/g)].map(m => ({ m, start: own(m) + m[0].length - (m[3] ?? '').length, end: own(m) + m[0].length })),
+  ]
+  // The "at" / ":" form is read first; a run whose ids it already took is not read again as a parenthesis list
+  // (a run of two ids followed by "(BA L1, L2)" would otherwise match both).
+  for (const { m, start, end } of runs.reverse()) {
+    if (ids.some((id, i) => skip.has(i) && id.s >= own(m) && id.e <= end)) continue
     const pa = (m[1] ?? '').toLowerCase().split('-')
     const pb = (m[2] ?? '').toLowerCase().split('-')
     const last = pa.length - 1
@@ -431,8 +440,6 @@ function moveHeadingIds(line: string, heads: Map<string, number[]>, byLine: Map<
     const heads2: (number[] | undefined)[] = []
     for (let k = from; k <= to; k++) heads2.push(heads.get(`${pa.slice(0, last).join('-')}-${String(k).padStart(width, '0')}`))
     if (heads2.some(h => h?.length !== 1)) continue
-    const start = (m.index ?? 0) + m[0].lastIndexOf('(')
-    const end = (m.index ?? 0) + m[0].length
     const inList = refs.map((r, k) => ({ r, k })).filter(({ r }) => r.s >= start && r.e <= end)
     if (inList.length !== heads2.length) continue
     inList.forEach(({ r, k }, i) => {

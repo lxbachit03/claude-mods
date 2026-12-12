@@ -47,3 +47,4 @@ Modified by lxbachit03, 2026-12-12 (harness build 0.9.12): the heading-id check 
 Modified by lxbachit03, 2026-12-12 (harness build 0.9.13): the heading-id check reads a line number written before an id ("L4161 AC-22-05") as well as after it ("AC-22-05 at L4161").
 Modified by lxbachit03, 2026-12-12 (harness build 0.9.14): a run of ids with a list of line numbers in order ("AC-21-02 to AC-21-06 (L3822, L3856, ...)") gets each number set to its id's heading line.
 Modified by lxbachit03, 2026-12-12 (harness build 0.9.15): an id with no heading in a part that occurs on exactly one line of the part is moved to that line when the note cites a line without it (a digit slip such as L2044 for L4044).
+Modified by lxbachit03, 2026-12-12 (harness build 0.9.16): a run of ids may be followed by its list of line numbers after "at" or ":" without parentheses ("AC-20-01 to AC-20-06 at L3594, L3627, ...").
