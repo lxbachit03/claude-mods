@@ -336,24 +336,33 @@ function chunks(numbered: string): string[] | null {
 
 async function askAll($: EngineInterface, card: Card, system: string, prompts: string[], maxTokens: number, signal: AbortSignal, endMark?: string): Promise<Asked> {
   let done = 0
+  const ask = (prompt: string, max: number) => $.model.complete({ model: MODELS[helper].id, system, prompt, maxTokens: max, effort: 'low', timeoutMs: CALL_MS }, { signal })
   const answers = await Promise.all(
-    prompts.map(prompt =>
-      $.model
-        .complete({ model: MODELS[helper].id, system, prompt, maxTokens, effort: 'low', timeoutMs: CALL_MS }, { signal })
-        .then(async r => {
-          done += 1
-          await setCard($, card, { state: reading(done, prompts.length) })
-          return r
-        }),
-    ),
+    prompts.map(async (prompt, i) => {
+      let r = await ask(prompt, maxTokens)
+      // 0.9.9: a reply that ended early (no end mark) is asked again once with twice the room, so a dense part
+      // is not left with a gap. The first reply's tokens still count in the cost.
+      let spent = { inT: 0, outT: 0 }
+      if (endMark && r.isAnswered && r.text.trim() && !r.text.trim().endsWith(endMark)) {
+        await log($, `helper notes cut: part ${i + 1} of ${prompts.length}, ${r.usage.output_tokens} output tokens, cap ${maxTokens}; asking again with cap ${maxTokens * 2}`)
+        const again = await ask(prompt, maxTokens * 2)
+        if (again.isAnswered && again.text.trim()) {
+          spent = { inT: r.usage.input_tokens + r.usage.cache_read_input_tokens + r.usage.cache_creation_input_tokens, outT: r.usage.output_tokens }
+          r = again
+        }
+      }
+      done += 1
+      await setCard($, card, { state: reading(done, prompts.length) })
+      return { r, spent }
+    }),
   )
   let inTok = 0
   let outTok = 0
   const texts: string[] = []
   const cut: boolean[] = []
-  for (const [i, r] of answers.entries()) {
-    inTok += r.usage.input_tokens + r.usage.cache_read_input_tokens + r.usage.cache_creation_input_tokens
-    outTok += r.usage.output_tokens
+  for (const [i, { r, spent }] of answers.entries()) {
+    inTok += spent.inT + r.usage.input_tokens + r.usage.cache_read_input_tokens + r.usage.cache_creation_input_tokens
+    outTok += spent.outT + r.usage.output_tokens
     if (!r.isAnswered || !r.text.trim()) {
       await setCard($, card, { phase: 'failed', state: `${MODELS[helper].name} failed (${r.isAnswered ? 'empty' : r.reason}), so Claude got the plain text`, usd: helperUsd(helper, inTok, outTok) })
       await log($, `helper failed: ${r.isAnswered ? 'empty reply' : r.reason}`)
@@ -485,7 +494,8 @@ async function fileNotes($: EngineInterface, e: { file_path: string; tool_use_id
   const card = await newCard($, { part: 'file', label: baseName(e.file_path), where: e.file_path, before, requests: parts.length })
   const words = Math.max(150, Math.min(700, Math.round(1600 / parts.length)))
   // 0.8.0: a roomier cap (0.7.0 had words * 2 + 300, too tight for Vietnamese and for line numbers).
-  const asked = await askAll($, card, FILE_SYSTEM, parts.map((p, i) => filePrompt(e.file_path, p, i, parts.length, words)), words * 6 + 800, signal, END_MARK)
+  // 0.9.9: roomier again (was words * 6 + 800); a dense part hit 6,046 tokens against 3,998.
+  const asked = await askAll($, card, FILE_SYSTEM, parts.map((p, i) => filePrompt(e.file_path, p, i, parts.length, words)), words * 10 + 1500, signal, END_MARK)
   if (!asked) return null
   // A part whose notes ended early loses its last, unfinished line and says which lines it covered.
   let checkedRefs = 0

@@ -40,3 +40,4 @@ Modified by lxbachit03, 2026-12-12 (harness build 0.9.5): the line check keeps t
 Modified by lxbachit03, 2026-12-12 (harness build 0.9.6): cards for the same path in one chat carry a number (#1, #2, ...) in the pane.
 Modified by lxbachit03, 2026-12-12 (harness build 0.9.7): notes no longer talk about the request (prompt rule and a cut of echo sentences); the line check also covers bare numbers in a list ("L3053, 3060") and puts a backwards pair in order.
 Modified by lxbachit03, 2026-12-12 (harness build 0.9.8): the helper that writes file notes is no longer given the person's request or the agent's words, only the file; the echo-cutting of 0.9.7 is removed.
+Modified by lxbachit03, 2026-12-12 (harness build 0.9.9): the helper's reply cap for file notes is roomier (words * 10 + 1500), and a reply that ends without its end mark is asked once more with twice the cap.
