@@ -1,4 +1,5 @@
-// Read Router, harness build 0.8.0 (based on usage-mods 0.1.0 by Nhật Anh AI, MIT).
+// Read Router, harness build 0.9.0 (based on usage-mods 0.1.0 by Nhật Anh AI, MIT).
+// 0.9.0: the pane shows three tiles for this chat: notes made, tokens saved (estimate), helper cost (estimate).
 // 0.8.0: file notes end with a mark so a reply cut off by the helper's token cap is found, trimmed and
 // flagged with its line range; the cap is roomier; the token estimate counts accented text at 2 characters.
 // 0.7.0: /mod-read-router pane off also closes the open pane; pane manual leaves it open.
@@ -615,6 +616,13 @@ export const register: Register = (on, options) => {
       ? [`${list.length} in this chat`, done.length ? `${fmt(before)} to ${fmt(after)} tokens` : '', usd !== null ? `helper ${money(usd)} (estimate)` : ''].filter(Boolean).join(' · ')
       : 'Nothing handed to a helper yet'
     const noop = () => undefined
+    // 0.9.0: three tiles for this chat, as in the Sub-agent Router pane. Token counts are estimates.
+    const tiles = [
+      { label: 'Notes', value: String(done.length) },
+      { label: 'Tokens saved', value: fmt(Math.max(0, before - after)) },
+      { label: 'Helper cost', value: money(usd ?? 0) },
+    ]
+    const tileW = Math.floor((width - (tiles.length - 1)) / tiles.length)
 
     const card = (c: Card) => {
       const live = c.phase === 'working'
@@ -672,6 +680,14 @@ export const register: Register = (on, options) => {
             </Box>
             <Text dimColor wrap="wrap">{summary}</Text>
           </Box>
+        </Box>
+        <Box key="tiles" flexDirection="row" gap={1} width={width} marginBottom={1}>
+          {tiles.map(t => (
+            <Box key={`t-${t.label}`} flexDirection="column" borderStyle="round" paddingX={1} width={tileW}>
+              <Text dimColor wrap="truncate-end">{t.label}</Text>
+              <Text bold color={TEAL} wrap="truncate-end">{t.value}</Text>
+            </Box>
+          ))}
         </Box>
         {list.length ? null : <Text dimColor>A card shows up here each time a big file or connector result goes to the helper model.</Text>}
         {list.map(card)}

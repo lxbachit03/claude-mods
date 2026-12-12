@@ -25,3 +25,5 @@ Modified by lxbachit03, 2026-12-11 (harness build 0.6.0): renamed from read-rout
 Modified by lxbachit03, 2026-12-11 (harness build 0.7.0): pane off also closes the open pane.
 
 Modified by lxbachit03, 2026-12-12 (harness build 0.8.0): file notes end with a mark so a cut-off reply is found and flagged; roomier helper token cap; token estimate counts accented text at 2 characters.
+
+Modified by lxbachit03, 2026-12-12 (harness build 0.9.0): the hand-offs pane shows three tiles for the chat (notes, tokens saved, helper cost).
