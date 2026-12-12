@@ -57,3 +57,5 @@ Modified by lxbachit03, 2026-12-12 (harness build 0.11.3): a translation must ke
 Modified by lxbachit03, 2026-12-12 (harness build 0.11.4): the helper also translates the heading of a summarized section; one non-English letter is enough for a short section to be translated.
 Modified by lxbachit03, 2026-12-12 (harness build 0.11.5): the helper answers a section with "Heading:" and "Summary:" lines; a summary is cut at 130 words.
 Modified by lxbachit03, 2026-12-12 (harness build 0.12.0): /mod-read-router words <n> sets the length of the summary of a long section (default 50 words).
+Modified by lxbachit03, 2026-12-12 (harness build 0.12.1): the default summary length is 100 words (was 50).
+Modified by lxbachit03, 2026-12-12 (harness build 0.12.2): /mod-read-router words, words long and words cut set the three summary lengths (100, 180 and 260 words by default).
