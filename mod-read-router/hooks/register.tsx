@@ -440,7 +440,15 @@ function moveHeadingIds(line: string, heads: Map<string, number[]>, byLine: Map<
     const heads2: (number[] | undefined)[] = []
     for (let k = from; k <= to; k++) heads2.push(heads.get(`${pa.slice(0, last).join('-')}-${String(k).padStart(width, '0')}`))
     if (heads2.some(h => h?.length !== 1)) continue
-    const inList = refs.map((r, k) => ({ r, k })).filter(({ r }) => r.s >= start && r.e <= end)
+    // The list is the first number after the opening and the numbers that follow it separated by commas only
+    // ("(headings L3972, L3856; BA L3839-3998)" ends at the ";").
+    const span = refs.map((r, k) => ({ r, k })).filter(({ r }) => r.s >= start && r.e <= end)
+    const inList: typeof span = []
+    for (const x of span) {
+      const prev = inList[inList.length - 1]
+      if (prev && !/^\s*,\s*$/.test(line.slice(prev.r.e, x.r.s))) break
+      inList.push(x)
+    }
     if (inList.length !== heads2.length) continue
     inList.forEach(({ r, k }, i) => {
       used.add(k)
@@ -453,14 +461,19 @@ function moveHeadingIds(line: string, heads: Map<string, number[]>, byLine: Map<
       if (id.s >= (m.index ?? 0) && id.e <= end) skip.add(i)
     })
   }
-  ids.forEach((id, i) => {
-    if (skip.has(i)) return
-    const j = refs.findIndex((r, k) => !used.has(k) && r.e <= id.s && id.s - r.e <= 3 && /^[\s:*]*$/.test(line.slice(r.e, id.s)))
-    if (j >= 0) {
-      bound.set(i, j)
-      used.add(j)
-    }
-  })
+  // 0.9.17: a number with only spaces before an id ("L4161 AC-22-05") belongs to it. A number before ": " may be
+  // something else ("04 Instant customize, L439: AC-04-01 L443": the group's line, then the AC's), so it binds
+  // only when the id has no number after it.
+  const bindBefore = (gap: RegExp) =>
+    ids.forEach((id, i) => {
+      if (bound.has(i) || skip.has(i)) return
+      const j = refs.findIndex((r, k) => !used.has(k) && r.e <= id.s && id.s - r.e <= 3 && gap.test(line.slice(r.e, id.s)))
+      if (j >= 0) {
+        bound.set(i, j)
+        used.add(j)
+      }
+    })
+  bindBefore(/^\s*$/)
   ids.forEach((id, i) => {
     if (bound.has(i) || skip.has(i)) return
     const limit = ids[i + 1]?.s ?? line.length
@@ -470,6 +483,7 @@ function moveHeadingIds(line: string, heads: Map<string, number[]>, byLine: Map<
       used.add(j)
     }
   })
+  bindBefore(/^[\s:*]*$/)
   const sharedAt = new Map<number, Set<string>>()
   for (const [i, j] of bound) {
     const key = ids[i]?.key ?? ''
