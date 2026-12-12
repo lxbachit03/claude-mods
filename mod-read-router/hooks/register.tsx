@@ -1,5 +1,7 @@
 // Read Router, harness build 0.9.0 (based on usage-mods 0.1.0 by Nhật Anh AI, MIT).
 // 0.9.0: the pane shows three tiles for this chat: notes made, tokens saved (estimate), helper cost (estimate).
+// 0.9.1: the pane's mascot is a pixel Claude in a blue cap reading a page (hooks/mascot.ts); the text face stays
+// in the terminal.
 // 0.8.0: file notes end with a mark so a reply cut off by the helper's token cap is found, trimmed and
 // flagged with its line range; the cap is roomier; the token estimate counts accented text at 2 characters.
 // 0.7.0: /mod-read-router pane off also closes the open pane; pane manual leaves it open.
@@ -18,6 +20,7 @@
 import type { EngineInterface, Register, SessionMessage } from 'claude-code'
 
 import type { Card } from '../types'
+import { readerSvg } from './mascot'
 
 const NAME = 'mod-read-router'
 const TITLE = 'Read Router'
@@ -601,7 +604,10 @@ export const register: Register = (on, options) => {
   })
 
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
-    const { Box, Text, Button } = $.ui.resolve(e)
+    const els = $.ui.resolve(e)
+    const { Box, Text, Button } = els
+    // Svg draws on desktop, the editor and mobile; the terminal keeps the text face.
+    const Svg = e.surface !== 'terminal' && 'Svg' in els ? els.Svg : null
     const { value: all = [] } = await $.state.get(CARDS)
     const { value: openId = '' } = await $.state.get(OPEN)
     const list = all.filter(c => !sid || c.session === sid).slice().reverse()
@@ -667,10 +673,16 @@ export const register: Register = (on, options) => {
     return (
       <Box flexDirection="column" width={width}>
         <Box key="header" flexDirection="row" gap={1} width={width} marginBottom={1}>
-          <Box key="face" width={7} flexShrink={0} flexDirection="column">
-            <Text color={TEAL}>{working ? '(o_o)' : '(-_-)'}</Text>
-            <Text color={TEAL}>{' [≡] '}</Text>
-          </Box>
+          {Svg ? (
+            <Box key="face" width={12} flexShrink={0}>
+              <Svg source={readerSvg(working)} alt="Claude reading a page, in a blue cap" width={72} height={48} />
+            </Box>
+          ) : (
+            <Box key="face" width={7} flexShrink={0} flexDirection="column">
+              <Text color={TEAL}>{working ? '(o_o)' : '(-_-)'}</Text>
+              <Text color={TEAL}>{' [≡] '}</Text>
+            </Box>
+          )}
           <Box flexDirection="column" flexGrow={1}>
             <Box flexDirection="row" justifyContent="space-between">
               <Text bold color={working ? TEAL : undefined}>
