@@ -474,7 +474,19 @@ function moveHeadingIds(line: string, heads: Map<string, number[]>, byLine: Map<
     const key = ids[i]?.key ?? ''
     const r = refs[j]
     const at = heads.get(key)
-    if (!r || !at || at.length !== 1) continue
+    if (!r) continue
+    // 0.9.15: an id with no heading in this part (such as Q-12, defined in a later part) that occurs on exactly one
+    // line of the part, and is cited at a line without it ("L2044" for the L4044 of a digit slip), moves to that line.
+    if (!at) {
+      if ((byLine.get(r.n) ?? '').includes(key)) continue
+      const hits = [...byLine].filter(([, t]) => t.includes(key)).map(([n]) => n)
+      if (hits.length !== 1) continue
+      const only = hits[0] as number
+      onMove()
+      edits.push({ s: r.s, e: r.e, text: `L${only}${r.end === undefined ? '' : `-${r.p}${only + Math.max(0, r.end - r.n)}`}` })
+      continue
+    }
+    if (at.length !== 1) continue
     const h = at[0] as number
     if (r.n === h) continue
     const shared = (sharedAt.get(r.n)?.size ?? 0) > 1
@@ -651,7 +663,7 @@ async function fileNotes($: EngineInterface, e: { file_path: string; tool_use_id
   await ledger($, { part: 'file', toolUseId: e.tool_use_id, action: `notes on ${baseName(e.file_path)}`, before, after, inTok: asked.inTok, outTok: asked.outTok, detail: e.file_path })
   await log($, `route ${e.file_path}: ${before} to ${after} tokens`)
   if (checkedRefs > 0) await log($, `line check: ${checkedRefs} line numbers beside quoted strings, ${fixedRefs} moved, ${reorderedRefs} reordered`)
-  if (headedRefs > 0) await log($, `line check: ${headedRefs} heading id${headedRefs === 1 ? '' : 's'} (such as AC-26-01) moved to the line of their heading`)
+  if (headedRefs > 0) await log($, `line check: ${headedRefs} id${headedRefs === 1 ? '' : 's'} (such as AC-26-01) moved to the line of their heading, or to their only line in the part`)
   if (invalidRefs > 0) await log($, `line check: ${invalidRefs} line number${invalidRefs === 1 ? '' : 's'} past the last line (${totalLines}) replaced with "L?"`)
   void Promise.resolve()
     .then(() => $.ui.toast(`${TITLE}: ${baseName(e.file_path)} ${fmt(before)} to ${fmt(after)} tokens`))
