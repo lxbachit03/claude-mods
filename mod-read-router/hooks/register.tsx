@@ -1,4 +1,6 @@
-// Read Router, harness build 0.9.4 (based on usage-mods 0.1.0 by Nhật Anh AI, MIT).
+// Read Router, harness build 0.9.5 (based on usage-mods 0.1.0 by Nhật Anh AI, MIT).
+// 0.9.5: the line check keeps the length of a range ("L3053-3054") when it moves the first number; 0.9.4 left the
+// old end and wrote "L3902-3054".
 // 0.9.4: the helper's prompt for file notes treats the person's request as context only: the notes describe what
 // the text says and add no verification tasks or contradictions of the helper's own. Connector notes are unchanged.
 // Every part is written in English with exact quotes kept as they are. A line number beside a quoted string is
@@ -398,13 +400,15 @@ function fixLines(note: string, part: string): { text: string; checked: number; 
     const needle = squash(s)
     if (needle.length < 6) return all
     const hits = [...byLine].filter(([, t]) => t.includes(needle)).map(([n]) => n)
-    const out = tail.replace(/\bL(\d+)\b/g, (ref, n: string) => {
+    // A range ("L3053-3054" or "L3053-L3054") keeps its length when its first number is moved.
+    const out = tail.replace(/\bL(\d+)(?:-L?(\d+))?/g, (ref, n: string, end: string | undefined) => {
       const cited = Number(n)
       checked += 1
       if (hits.some(h => Math.abs(h - cited) <= 2)) return ref
       if (hits.length === 1) {
         fixed += 1
-        return `L${hits[0]}`
+        const h = hits[0] as number
+        return end === undefined ? `L${h}` : `L${h}-${h + Math.max(0, Number(end) - cited)}`
       }
       return ref
     })
