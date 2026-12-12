@@ -1,4 +1,4 @@
-// Read Router, harness build 0.11.4 (based on usage-mods 0.1.0 by Nhật Anh AI, MIT).
+// Read Router, harness build 0.11.5 (based on usage-mods 0.1.0 by Nhật Anh AI, MIT).
 // 0.11.0: a script cuts the file into sections and writes the note; a short section is copied word for word, a long one shows its real line range and heading plus a helper summary; the helper never writes a line number. The line check (fixLines) is gone.
 // 0.9.5: the line check keeps the length of a range ("L3053-3054") when it moves the first number; 0.9.4 left the
 // old end and wrote "L3902-3054".
@@ -409,6 +409,8 @@ const SHORT_CHARS = 600
 // A copied section longer than SHOW_MAX lines shows its first SHOW_KEEP lines and names the lines left out.
 const SHOW_MAX = 60
 const SHOW_KEEP = 40
+// A summary longer than this many words is cut.
+const SUM_WORDS = 130
 
 function blocksOf(text: string, startLine: number): Block[] {
   const lines = text.split('\n')
@@ -469,11 +471,15 @@ function renderNote(blocks: Block[], got: Map<number, string>): string {
     const answer = got.get(idx)
     if (answer !== undefined && !isVerbatim(b)) {
       flush()
-      // 0.11.4: the helper translates a heading that is not in English and starts its answer with it.
-      const hm = /^Heading:[ \t]*(#[^\n]*)\n?/.exec(answer)
-      const body = hm ? answer.slice(hm[0].length) : answer
+      // 0.11.5: the answer for a section is "Heading: <heading in English>" and "Summary: <summary>". A summary is
+      // cut at SUM_WORDS words, so a helper that copies the section instead of summarizing it cannot fill the note.
+      const hm = /^Heading:[ \t]*(#[^\n]*)/m.exec(answer)
+      const sm = /^Summary:[ \t]*/m.exec(answer)
+      const rest = sm ? answer.slice(sm.index + sm[0].length) : hm ? answer.replace(hm[0], '') : answer
+      const words = rest.replace(/\s+/g, ' ').trim().split(' ')
+      const body = words.length > SUM_WORDS ? `${words.slice(0, SUM_WORDS).join(' ')} [summary cut]` : words.join(' ')
       const head = hm ? ` ${(hm[1] ?? '').trim()}` : HEAD_RE.test(b.lines[0] ?? '') ? ` ${b.lines[0]}` : ''
-      out.push(`${span(b.s, b.e)}${head}`, `  (summary) ${body.replace(/\s+/g, ' ').trim()}`)
+      out.push(`${span(b.s, b.e)}${head}`, `  (summary) ${body}`)
       continue
     }
     if (answer !== undefined && isVerbatim(b) && needsTranslation(b) && translationOk(b, answer)) {
@@ -518,7 +524,7 @@ function filePrompt(path: string, part: string, i: number, of: number, title: st
   return [
     `File: ${path}. Part ${i + 1} of ${of}.${title ? ` The file's title is: ${title}` : ''}`,
     'Each block below is one section of the file, its heading line first. A block is marked "=== B<number> summarize ===" or "=== B<number> translate ===".',
-    'For a summarize block whose first line (the heading) is not in English, begin the answer with a line "Heading: " followed by that heading translated to English, keeping its # marks, bold marks and ids; then write the summary on the next lines. For a summarize block write a summary of at most 50 words (90 words for a block of over 3000 characters). Keep the ids (such as AC-26-01), names, numbers, dates, decisions and conclusions the text states, and say what kinds of detail the section holds (tables, examples, lists).',
+    'For a summarize block write exactly two parts. First a line "Heading: " with the first line of the block (its heading) in English: translate it if it is not English, keeping its # marks, bold marks and ids, or copy it unchanged if it is already English. Then a line "Summary: " with a summary of at most 50 words (90 words for a block of over 3000 characters). The summary is not a translation and not a copy of the text: it must be much shorter than the block. Do not repeat the heading and do not copy tables, quotes or lists. Keep the ids (such as AC-26-01), names, numbers, dates, decisions and conclusions the text states, and say what kinds of detail the section holds (tables, examples, lists).',
     'For a translate block translate the text line by line into English: the answer must have exactly one translated line for each non-empty line of the text, in the same order, with the same markdown (#, -, |, numbering), links, code, ids, numbers and quoted strings. Never merge lines, never shorten, never summarize and never add anything. Translate close to the meaning of each sentence and in its context: use the title of the file and the heading of the section to choose the right sense of a word, use the usual English term of the field (software, trading, finance, KYC and the like), and translate the same term the same way in every block. Do not paraphrase, soften or strengthen the statement, and keep a word you cannot translate with certainty as it is, in quotes.',
     'Write every answer in English, whatever the language of the text. Put each answer under its own line "=== B<number> ===". Do not write line numbers. If a summarize block holds nothing worth keeping, write "-".',
     `Write only the answers. Finish with the line ${END_MARK} so the agent knows the notes are complete.`,
