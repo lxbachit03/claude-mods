@@ -51,3 +51,5 @@ Modified by lxbachit03, 2026-12-12 (harness build 0.9.16): a run of ids may be f
 Modified by lxbachit03, 2026-12-12 (harness build 0.9.17): a group's own line before "L439: AC-04-01 L443" is no longer taken for the AC's line; a list of numbers ends at the first ";" or non-comma gap.
 Modified by lxbachit03, 2026-12-12 (harness build 0.10.0): /mod-read-router max <tokens> adds a ceiling (a file of that size or larger is read whole, so notes cover min up to under max); /mod-read-router min may be 0.
 Modified by lxbachit03, 2026-12-12 (harness build 0.11.0): a script cuts the file into sections and writes the note with real line numbers; a short section is copied word for word, a long one shows its heading and line range plus a short helper summary. The line check is removed.
+Modified by lxbachit03, 2026-12-12 (harness build 0.11.1): every helper summary is written in English, even when the file is not.
+Modified by lxbachit03, 2026-12-12 (harness build 0.11.2): short sections that are not in English are translated to English by the helper and marked "translated to English".
