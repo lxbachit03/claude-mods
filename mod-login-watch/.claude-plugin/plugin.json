@@ -1,0 +1,5 @@
+{
+  "name": "mod-login-watch",
+  "version": "0.1.0",
+  "description": "Warns before the claude.ai login ends, so /login can be run in time. Sends no model request."
+}

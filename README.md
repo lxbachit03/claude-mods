@@ -28,6 +28,16 @@ Harness builds of the three usage mods from `usage-mods` 0.1.0 by Nhật Anh AI 
 Install each with `claude plugin install <mod> --marketplace lxbachit03/claude-mods`, or
 `claude plugin install <mod>@claude-mods --scope user` when the marketplace is already added.
 
+## mod-login-watch
+
+Warns before the claude.ai login ends, so you can run `/login` in time. It reads `claude auth status` when a session starts and every 6 hours, and sends no model request.
+
+- 7 days or less before the earliest end date: a status line with the days left.
+- 3 days or less: also a toast and a native notification, once a day per machine.
+- A login that is gone is recorded (time and last known end date) under `losses` in the mod's file in `~/.claude/plugins/store/`. A `/logout` counts too.
+
+It warns only while a session is open. Using Claude Code does not extend a login; only `/login` does.
+
 ## Install
 
 At the prompt of a terminal session:

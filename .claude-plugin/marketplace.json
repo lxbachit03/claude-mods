@@ -23,6 +23,11 @@
       "name": "mod-effort-optimizer",
       "source": "./mod-effort-optimizer",
       "description": "Haiku picks the effort (low to max) for each typed turn; the session level comes back after; never saved"
+    },
+    {
+      "name": "mod-login-watch",
+      "source": "./mod-login-watch",
+      "description": "Warns before the claude.ai login ends, so /login can be run in time; sends no model request"
     }
   ]
 }
